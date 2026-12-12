@@ -68,31 +68,37 @@ function stamp(c,img,x,y,w,h=w,frame=0,angle=0) {
     : (round((angle-Math.PI/2)*4/Math.PI)+8)%8;
   c.drawImage(img,s*(Math.floor(frame)%4),s*dir,s,s,round(x-w/2),round(y-h/2),round(w),round(h));
 }
+function leaf(c,x,y,s,q) {
+  const v=x+s*5,h=round(q*3);
+  poly(c,[x,y,v,y-1,v+s*3,y+2,v+s*4,y+6+h,v-s*2,y+5,x,y+2],
+    '#155046','#10192c',1.6);
+  poly(c,[x,y,v,y-1,v+s*3,y+2,v+s*3,y+4+h,v-s,y+1],
+    q<.52?'#37846a':'#419979');
+  box(c,s>0?x+2:x-5,y,3,1,q<.52?'#6ba473':'#8ac786');
+}
 function moss(c,x,y,seed,len=8) {
-  for (let i=0;i<len;i++) {
-    const q=noise(seed+711*i), d=Math.floor(q*5)*2;
-    box(c,x+2*i,y+d/2,3,3+d/2,'#0f2527');
-    box(c,x+2*i,y+d/2,3,2+d/3,q<.42?'#286050':'#244d48');
-    if (i%3) box(c,x+2*i,y+d/2,2,2,q<.4?'#608760':'#3a7261');
+  for(let i=0;i<len;i+=3) {
+    const q=noise(seed+711*i),v=y+round(3*q);
+    leaf(c,x+2*i+3,v,q>.5?1:-1,q);
   }
 }
 function vine(c,x,y,seed,len) {
-  for (let i=0;i<len;i++) {
-    x += noise(seed+i)>.46 ? 2:-2;
-    box(c,x,y+i*3,2,4,'#1b4340');
-    if (i%2) {
-      const s=i%4===1 ? -1:1;
-      box(c,x+s*3,y+i*3,4,5,'#174a43');
-      box(c,x+s*5,y+i*3+1,3,3,'#366956');
-    }
+  for(let i=0;i<len;i++){
+    const q=noise(seed+i),s=q>.46?1:-1;
+    box(c,x,y+i*3,3,5,'#142d36');
+    box(c,x+1,y+i*3,1,4,'#427b54');
+    if(i%3===1) leaf(c,x,y+3*i,i%6===1?-1:1,q);
+    x+=s;
   }
 }
 function stone(c,x,y,w,h,k) {
-  box(c,x,y,w-1,h-1,'#09111e');
-  box(c,x+1,y+1,w-3,h-4,['#1b2c3a','#162536','#182b39','#172734'][k%4]);
-  box(c,x+1,y+1,w-5,2,'#2f4754');
-  box(c,x+1,y+3,2,h-6,'#253a47');
-  box(c,x+5,y+h-5,w-10,2,'#13202f');
+  const r=x+w-1,b=y+h-1;
+  poly(c,[x+3,y,r-3,y,r,y+3,r,b-2,r-2,b,x+2,b,x,b-2,x,y+3],
+    ['#222f4a','#1c2841','#243653','#213049'][k%4],'#0c1022',2);
+  box(c,x+3,y+1,w-7,2,'#405676');
+  box(c,x+1,y+3,2,h-6,'#314766');
+  box(c,x+3,b-3,w-6,3,'#141d35');
+  box(c,r-3,y+3,3,h-6,'#19253e');
   if (k%4===1) {
     box(c,x+w-12,y,6,3,'#0d1724');
     box(c,x+w-10,y+3,2,2,'#0d1724');
@@ -121,8 +127,8 @@ function masonry(c,g) {
       stone(c,x-12,y+34,24,14,k);
       stone(c,x-15,y+56,30,25,k);
       if (k%3!==2) {
-        moss(c,x-10,y+46,k+seed,12);
-        vine(c,x-8,y+46,k+seed,9);
+        moss(c,x-10,y+43,k+seed,12);
+        vine(c,x-8,y+46,k+seed,7);
       }
     }
   }
@@ -152,11 +158,11 @@ function floor(c,g,art,i,j,v) {
     box(c,x+5,y+H+3,W-10,2,'#1e3545');
   }
   const f=h ? art.tile_raised:art.tile_floor;
-  box(c,x,y,W,H,['#192938','#30485b','#426372'][h]);
+  box(c,x,y,W,H,['#192845','#364b73','#507399'][h]);
   if(f?.width) {
     c.save(); c.translate(x+W/2,y+H/2); c.scale((noise(k*335)<.5?-1:1),1);
     if(noise(k*613)>.5) { c.scale(W/H,H/W); c.rotate(Math.PI/2); }
-    c.globalAlpha=(h===0 ? .43 : .31)+noise(k*129)*.15;
+    c.globalAlpha=(h===0 ? .38 : .26)+noise(k*129)*.12;
     c.drawImage(f,-W/2,-H/2,W,H); c.restore();
   }
   box(c,x,y,W,1,'#0b182477');box(c,x+W-1,y,1,H,'#0414214d');
@@ -193,40 +199,38 @@ function ramp(c,i,j,v) {
   const a=dirs[v.ramp], dx=round(cos(a)), dy=round(sin(a));
   const [x,y]=pixel(i+.5,j+.5,v.h);
   const pos=(f,n)=>[x+W*(dx*(f-.5)-dy*n),y+H*(dy*(f-.5)+dx*n)-Z*f];
-  poly(c,[...pos(0,-.5), ...pos(1,-.5), ...pos(1,.5), ...pos(0,.5)],'#3c4b52','#101d27',2);
+  poly(c,[...pos(0,-.5), ...pos(1,-.5), ...pos(1,.5), ...pos(0,.5)],'#4b4862','#100f23',2);
   for(let k=0;k<6;k++) {
     const r=k/6;
-    line(c,...pos(r,-.46),...pos(r,.46),'#849393',3);
-    line(c,...pos(r+.045,-.46),...pos(r+.045,.46),'#283539',2);
+    line(c,...pos(r,-.46),...pos(r,.46),'#8285a4',3);
+    line(c,...pos(r+.045,-.46),...pos(r+.045,.46),'#23243c',2);
   }
-  for(const s of [-.45,.45]) line(c,...pos(0,s),...pos(1,s),'#c7a265',3);
+  for(const s of [-.44,.44]) {
+    line(c,...pos(0,s),...pos(1,s),'#21172d',6);
+    line(c,...pos(0,s),...pos(1,s),'#b77141',3);
+    line(c,...pos(0,s*.96),...pos(1,s*.96),'#ffcb7b');
+    for(const f of [.08,.92]){
+      const [u,v]=pos(f,s);
+      oval(c,u,v,2.7,2.7,'#d7994f','#382339',1.5);
+      box(c,u-1,v-1,2,1,'#ffe5a8');
+    }
+  }
   for(const f of [.34,.6]) {
-    for(const s of [-.17,.17]) line(c,...pos(f,s),...pos(f+.15,0),'#ffdb87',3);
+    for(const color of ['#251831','#ffdf8f'])
+      for(const s of [-.17,.17]) line(c,...pos(f,s),...pos(f+.15,0),color,color==='#251831'?6:3);
   }
 }
 function pillar(c,g,art,i,j,v) {
   const [x,y]=pixel(i+.5,j+.5,v.h);
   const k=(g.seed|0)+i*31+j;
   oval(c,x+3,y+12,27,15,'#020a1677');
-  stone(c,x-21,y-20,42,39,k);
-  for(let n=-1;n<2;n++) {
-    box(c,x+10*n-3,y+1,6,14,'#0c1927');
-    box(c,x+10*n-3,y+1,2,13,'#345264');
+  c.drawImage(art.tile_pillar,x-32,y-39);
+  glow(c,x,y-19,16,'#40dabc',.16);
+  if(noise(k)>.28){
+    const s=noise(k*67)>.5?-1:1;
+    moss(c,x+15*s-5,y-35,k,6);
+    vine(c,x+19*s,y-31,k,5+Math.floor(noise(k*32)*5));
   }
-  stone(c,x-23,y+13,46,7,k);
-  box(c,x-23,y-32,46,37,'#0d1b27');
-  if(art.tile_pillar?.width) {
-    const im=art.tile_pillar;
-    c.drawImage(im,6,5,36,37,x-23,y-36,46,41);
-    box(c,x-22,y-36,44,39,'#0e28464b');
-  }
-  if(noise(k)>.5) {
-    poly(c,[x,y-31,x+8,y-20,x,y-9,x-8,y-20],'#293946','#859396',1.5);
-    poly(c,[x,y-26,x+4,y-20,x,y-14,x-4,y-20],'#92ded3');
-    glow(c,x,y-20,22,'#49e8c2',.26);
-  }
-  moss(c,x-21,y-34,k,9);
-  vine(c,x-18,y-34,k,7+Math.floor(noise(k*32)*8));
 }
 // Old copper inlay. The four-point spark from the title is repeated here as
 // an orientation landmark. Incise it under the dirt and dynamic hazards.
@@ -310,27 +314,37 @@ function scenery(c,g,art) {
   c.drawImage(landscape.canvas,0,0);
 }
 
-function lamp(c,x,y,t,cool) {
-  const inner=cool?'#97ffec':'#fff39d',outer=cool?'#22ebcc':'#ff932f';
-  box(c,x-8,y+5,16,20,'#081425');
-  box(c,x-5,y+6,10,17,'#664c39');
-  box(c,x-11,y+4,22,5,'#d49e5a');
-  box(c,x-9,y+9,18,4,'#936235');
-  glow(c,x,y,100+sin(t*3)*6,outer,.26);
-  glow(c,x,y,41,outer,.43);
-  for(let k=-3;k<=3;k++) {
-    const d=round(8+Math.abs(k)*-2+sin(t*13+k*4)*2+sin(t*7+k)*3);
-    box(c,x+k*2-1,y+4-2*d,2,d*2,outer);
-    if (Math.abs(k)<3) box(c,x+k*2-1,y+4-d,2,d,inner);
+function lamp(c,sheet,x,y,t,cool=false) {
+  const light=cool?'#25edcd':'#ff933b', heart=cool?'#83fff0':'#ffd353';
+  const phase=t+noise(73*x+y)*11, frame=Math.floor(phase*12)%12;
+  const pulse=.5+.31*sin(phase*TAU)+.19*cos(phase*4*TAU);
+  c.save();
+  // Illuminate the wall first so the silhouette and metal rims stay crisp.
+  oval(c,x,y+8,19,17,'#0a0b2294');
+  c.globalCompositeOperation='screen';
+  glow(c,x,y-6,122+14*pulse,light,.20+.04*pulse);
+  glow(c,x,y-11,52+7*pulse,light,.34+.05*pulse);
+  glow(c,x,y-11,26,heart,.28);
+  c.globalCompositeOperation='source-over';
+  c.drawImage(sheet,frame*64,cool?64:0,64,64,x-32,y-39,64,64);
+  for(let n=0;n<3;n++){
+    const u=(phase*.79+n/3)%1;
+    const a=sin(phase*4+5*n)*5+(n-1)*8,b=y-20-u*30;
+    c.globalAlpha=sin(u*Math.PI)*.88;
+    box(c,x+a,b,2,3,light);box(c,x+a,b,1,2,heart);
   }
-  for(let n=0;n<4;n++) {
-    const u=(n*.25+t*.6)%1;
-    c.globalAlpha=1-u;
-    box(c,x+sin(n*13+t+n*5)*8,y-8-u*28,2,3,inner);
-  }
-  c.globalAlpha=1;
+  c.restore();
 }
-function gate(c,g) {
+function bronzeBand(c,x,y) {
+  poly(c,[x-22,y-4,x+22,y-4,x+24,y,x+21,y+5,x-21,y+5,x-24,y],'#743f37','#100f23',2);
+  box(c,x-21,y-3,42,4,'#b96c3a');
+  box(c,x-20,y-3,40,1,'#ffd078');
+  for(const s of [-1,1]){
+    oval(c,x+s*17,y,2.5,2.5,'#3f222d');
+    box(c,x+s*17-1,y-2,2,2,'#ffda83');
+  }
+}
+function gate(c,g,art) {
   const t=g.time, x=1240,y=Y+6*H, on=g.cleared, hue=on?MINT:RED;
   // Braziers, portcullis and the glowing line of the exit threshold.
   box(c,x-23,y-74,48,148,'#06131d');
@@ -370,22 +384,24 @@ function gate(c,g) {
       box(c,x+i*9-3,y-72,6,144,'#263442');
       box(c,x+i*9-3,y-72,2,144,'#455568');
     }
-    for(let i=-2;i<=2;i++) {
-      box(c,x-23,y+i*29-3,46,8,'#0b1422');
-      box(c,x-22,y+i*29-3,44,4,'#435166');
-    }
+    for(let i=-1;i<=1;i++) bronzeBand(c,x,y+i*46);
     glow(c,x,y,60,RED,.25);
-    poly(c,[x,y-24,x+21,y,x,y+24,x-21,y],'#211828','#ba5567',2);
-    box(c,x-4,y-10,8,8,'#2a2234');c.strokeStyle=hue; c.lineWidth=3;
-    c.strokeRect(x-4,y-10,8,8);
-    box(c,x-7,y-4,14,12,hue);box(c,x-1,y-1,3,6,'#512334');
+    poly(c,[x,y-26,x+22,y,x,y+26,x-22,y],'#a65539','#100f23',3);
+    poly(c,[x-22,y,x,y-26,x+22,y,x,y-17],'#ffc067');
+    poly(c,[x,y-20,x+17,y,x,y+20,x-17,y],'#371f36','#190f26',2);
+    oval(c,x,y-6,5,6,'#421f38','#ff9b8a',3);
+    box(c,x-8,y-4,16,13,hue);box(c,x-8,y-4,16,2,'#ffd5af');
+    oval(c,x,y+1,2.5,2.5,'#381934');box(c,x-1,y+1,3,5,'#381934');
   }
   for(const s of [-1,1]) {
     stone(c,x-25,y+s*H*2-14,52,28,3);
-    stone(c,x-18,y+s*H*2-11,37,20,1);
     const cy=y+s*H*2-1;
-    poly(c,[x,cy-7,x+6,cy,x,cy+7,x-6,cy],hue);
-    glow(c,x,cy,30,hue,.36);
+    bronzeBand(c,x,cy);
+    poly(c,[x,cy-12,x+12,cy,x,cy+12,x-12,cy],'#dd8953','#100f23',2);
+    poly(c,[x,cy-9,x+8,cy,x,cy+9,x-8,cy],hue,'#21132c',2);
+    poly(c,[x,cy-7,x,cy+1,x-6,cy],on?'#dbffeb':'#ffd0a2');
+    poly(c,[x+6,cy,x,cy+7,x,cy+1],on?'#178682':'#c12e50');
+    glow(c,x,cy,29,hue,.28);
   }
   // West, the sealed door players entered through.
   box(c,8,y-55,47,110,'#0b1421');
@@ -393,9 +409,12 @@ function gate(c,g) {
     stone(c,10,y-7+i*15,42,15,i+3);
     box(c,47,y-6+i*15,4,10,'#3b5160');
   }
-  for (const s of [-1,1]) box(c,9,y+s*41,44,4,'#705039');
-  for (const [u,v,w] of [[32,193,0],[32,593,0],[1240,193,1],[1240,593,1]]) lamp(c,u,v,t+u*v,w&&on);
-  for(let i=0;i<4;i++) lamp(c,X+96*(2+6*(i%2)+Math.floor(i/2)*2),i<2?120:666,t+6*i,false);
+  for (const s of [-1,1]) bronzeBand(c,31,y+s*40);
+  for(const x of [32,1248])for(const y of [201,596])lamp(c,art.sheet_brazier,x,y,t,x>X&&on);
+  for(const x of [256,1024]) {
+    lamp(c,art.sheet_brazier,x,120,t);
+    lamp(c,art.sheet_brazier,x,684,t);
+  }
 }
 function hazard(c,g,art,tile,k) {
   const i=k%24,j=k/24|0,t=g.time;
@@ -753,7 +772,7 @@ function scene(c,g,art) {
   for(let i=0;i<g.tiles.length;i++) {
     if(g.tiles[i].hazard) hazard(c,g,art,g.tiles[i],i);
   }
-  gate(c,g);
+  gate(c,g,art);
   if(g.cleared)for(const it of g.items) if(it.kind==='power') medallion(c,...ground(g,it.x,it.y),GOLD);
   for(const v of g.portals) portal(c,g,v);
   for(const v of g.warnings) ahead(c,g,v);

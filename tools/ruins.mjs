@@ -166,21 +166,127 @@ function vent() {
   save('tile_vent');
 }
 function cap(){
-  create(48,48);
-  for(const [i,color] of ['152537','2b424f','647581','a2aaa1','566d7a','354c5d','718389'].entries()){
-    const n=i+4,m=47-n,d=6;
-    shape([n+d,n,m-d,n,m,n+d,m,m-d,m-d,m,n+d,m,n,m-d,n,n+d],color);
+  create(64,64);
+  const ink='100f23',deep='1a203b',dark='283655',stone='415777',light='607fa1',shine='9dbabd';
+  const base='4a2d39',metal='955437',brass='ce8950',highlight='ffce7a';
+  const course=(x,y,w,h,d,col,border)=>{
+    const r=x+w-1,b=y+h-1;
+    shape([x+d,y,r-d,y,r,y+d,r,b-d,r-d,b,x+d,b,x,b-d,x,y+d],col,border);
+  };
+  // A fluted block, with a recessed, spark-shaped carving. Dark stone
+  // between layers keeps the climbable platform edges visually distinct.
+  course(8,28,48,33,6,deep,ink);
+  course(9,37,46,21,5,stone,dark);
+  path([9,52,14,57,49,57,54,52],dark);
+  line(14,54,49,54,light);
+  course(11,20,42,34,4,dark,ink);
+  for(const x of [14,23,32,41]){
+    box(x,36,7,14,deep);box(x,37,5,13,stone);
+    line(x,41,x,48,light);line(x+5,37,x+5,49,ink);
   }
-  for(let i=0;i<50;i++) px(11+roll(26),12+roll(25),roll(2)?'64777f':'7d9096');
-  for(let i=0;i<4;i++) {
-    const a=TAU*i/4;
-    const p=(x,y)=>[23.5+x*cos(a)-y*sin(a),23.5+y*cos(a)+x*sin(a)];
-    path([...p(-9,-4),...p(-9,-9),...p(-4,-9)],'a7b8b4');
-    path([...p(-8,-4),...p(-8,-8),...p(-4,-8)],'304558');
+  course(8,9,48,34,7,deep,ink);
+  course(9,9,46,32,6,metal,base);
+  path([10,33,16,39,47,39,53,33],brass);
+  line(17,39,24,39,highlight);
+  course(8,4,48,34,6,stone,ink);
+  course(10,5,44,30,5,light,dark);
+  path([10,23,10,10,15,5,47,5],shine);
+  course(13,8,38,24,4,deep,stone);
+  course(14,9,36,22,4,stone,dark);
+  path([16,27,19,30,45,30,48,27],light);
+  for(const x of [16,47])for(const y of [13,26]){
+    dot(x,y,2,deep);dot(x,y,1,brass);px(x,y-1,highlight);
   }
+  shape([32,9,36,16,45,20,36,24,32,31,27,24,19,20,27,16],brass,ink);
+  path([21,20,28,17,32,10,35,16],highlight);
+  shape([32,13,35,18,41,20,35,22,32,28,28,22,23,20,28,18],dark,base);
+  shape([32,15,35,20,32,25,29,20],'47c7ba','115465');
+  path([30,20,32,16,33,19],'b2f5dd');
   save('tile_pillar');
 }
 flags(false);flags(true);hot();stream();vent();cap();
+
+// One 64 px cell per pose, like the heroes. The bracket stays put while
+// three tongues of fire bend on independent, phase-locked curves.
+function brazierSheet() {
+  const ink='100f23', shade='2a1e31', patina='5e3841', bronze='915335',
+    copper='c68145', amber='f7c658', gold='f9bf70', ivory='fff3a5';
+  const colors=[
+    ['752239','d83722','ff6a19','ffae25','ffe05a','fff7ae','fffde8'],
+    ['143b58','066682','059d9e','13d2b3','5bffdb','c3fff0','f3ffff']
+  ];
+  function curve(x,y,...arcs) {
+    const path=[x,y];
+    for(let i=0;i<arcs.length;i+=4) {
+      const [cx,cy,u,v]=arcs.slice(i,i+4);
+      for(let f=1;f<=9;f++){
+        const t=f/9,a=1-t;
+        path.push(R(a*a*x+2*t*a*cx+t*t*u),R(a*a*y+2*t*a*cy+t*t*v));
+      }
+      x=u;y=v;
+    }
+    return path;
+  }
+  create(12*64,2*64);
+  for(let row=0;row<2;row++)for(let frame=0;frame<12;frame++){
+    cx=64*frame+32;cy=64*row+39;
+    const [rim,edge,fire,light,hot,pale,white]=colors[row];
+    const t=TAU*frame/12, sway=sin(t)*3, curl=sin(t+.9)*3, peak=-32+cos(2*t)*2;
+    // The backplate is a blue-black iron teardrop set into the stone.
+    shape([-10,-2,-9,12,-5,18,0,22,5,18,9,12,10,-2],shade,ink);
+    shape([-8,4,-7,12,-4,16,0,19,5,15,7,10,8,4],'465073','26314a');
+    path([-7,9,-5,14,0,18],'81819a');
+    dot(0,15,3,ink);dot(0,15,2,bronze);line(-1,14,0,14,gold);
+    // Heavy faceted brass bowl with a blackened recess, handles and rolled lip.
+    shape([-16,0,-13,7,-8,12,-3,14,3,14,9,11,14,5,16,0],shade,ink);
+    shape([-14,1,-11,7,-7,10,0,12,8,9,13,3,13,1],bronze,patina);
+    shape([-13,3,-11,7,-6,10,2,11,7,9,-3,9,-9,6,-9,3],copper);
+    path([-11,5,-9,8,-6,9],gold);
+    dot(0,-1,18,ink,6);dot(0,-2,17,copper,5);
+    dot(0,-2,15,edge,4);dot(0,-2,13,hot,3);
+    // Rising fire. Tapered tips lead the bend, the base follows a beat later.
+    const lx=-11+sin(t*2+1)*2,ly=-19+cos(t)*3;
+    const rx=11+sin(t+2)*2,ry=-17+sin(t*2)*3;
+    shape(curve(-12,0,-17,-5,-13,-11,-10,-16,lx,ly,-7,-16,-8,-10,
+      -3,-13,-5+sway,-19,-7+curl,-25,3+sway,peak,1+curl,-27,5+curl,-22,
+      11+sway,-15,6,-10,10,-11,rx,ry,16,-12,13,-9,17,-4,11,0,0,4,-12,0),edge,rim);
+    shape(curve(-11,0,-15,-5,lx+1,ly+4,-9,-8,-8,-7,-3,-10,-4+sway,-18,
+      -5+curl,-24,2+sway,peak+3,1+curl,-24,6+sway,-20,10,-13,5,-7,
+      10,-8,rx,ry+3,15,-6,10,0,0,4,-11,0),fire);
+    shape(curve(-9,0,-13,-4,-10,-10,-9,-6,-6,-7,0,-12,-2+sway,-18,
+      -3+curl,-22,2+sway,peak+7,2+curl,-20,5,-17,8,-12,3,-5,
+      8,-6,10,-10,12,-3,8,0,0,4,-9,0),light);
+    shape(curve(-8,0,-10,-5,-7,-8,-8,-4,-4,-4,1,-8,1+sway,-18+sin(t*2)*2,
+      7,-13,3,-4,7,-5,8,-7,10,-4,6,1,0,4,-8,0),hot);
+    shape(curve(-5,1,-6,-3,-3,-6,-3,-3,-1,-4,2,-7,1+cos(t),-11,
+      5,-8,3,-4,7,-2,4,1,0,3,-5,1),pale);
+    dot(0,0,3,white,2);line(0,-2,1,-5,white);
+    for(const s of [-1,1]) {
+      const a=(frame+(s>0?0:6))%12;
+      const u=R(s*(10+3*cos(t))),v=-21-a;
+      if(a<10){
+        dot(u,v,1,fire,a<6?2:1);
+        line(u,v,u,v-1,a<7?hot:light);
+      }
+    }
+    // Two overlapping wings, large rivets and a glowing spark-shaped inset.
+    for(const s of [-1,1]) {
+      const wing=(a,b,col)=>line(s*a,b,s*a,b+1,col);
+      shape([s*18,-4,s*15,-2,s*9,1,0,2,0,9,s*8,6,s*15,4,s*18,1],patina,ink);
+      path([s*17,-2,s*13,1,s*7,3,0,4],gold,1);
+      path([s*17,-3,s*12,0,s*7,1,0,2],row?'befdf5':ivory);
+      path([s*16,1,s*12,3,s*7,5,s*1,6],bronze);
+      wing(14,0,copper);wing(10,2,ivory);
+      dot(s*15,3,2,ink);dot(s*15,3,1,copper);px(s*15,2,amber);
+    }
+    shape([-6,5,0,0,6,5,0,12],copper,ink);
+    path([-5,5,0,1,4,5],ivory);
+    shape([-3,5,0,2,3,5,0,9],fire,shade);
+    path([-1,5,0,4,1,5,0,7],hot);px(0,5,white);
+  }
+  save('sheet_brazier');
+}
+brazierSheet();
 
 // Automata share a dark, blued steel shell. Silhouette and lit components
 // distinguish each chassis, even without the health bars and attack effects.

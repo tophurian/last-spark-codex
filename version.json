@@ -1,8 +1,8 @@
 {
-  "id": "69a6f01",
-  "note": "Gallery animations",
+  "id": "e53acdd",
+  "note": "Bronze braziers and carved stone",
   "rules": "3caba71e133c",
-  "world": "03051d4abb78",
+  "world": "f2b26f0bdcec",
   "menus": "615e7e7ca6ea",
   "sprites": {
     "aug_coil": "2226a8959735",
@@ -41,6 +41,7 @@
     "sheet_armadillo_thrust": "75d15e729374",
     "sheet_boss": "0abd56cf9da4",
     "sheet_boss_kiln": "57afba653da7",
+    "sheet_brazier": "8b22e360475d",
     "sheet_cactus": "8e9119589db3",
     "sheet_cactus_cast": "9e6006436286",
     "sheet_cactus_defeat": "520162f62b4e",
@@ -80,7 +81,7 @@
     "sheet_portal_thrust": "edb5a8db3042",
     "tile_floor": "b9af26b0333a",
     "tile_hot": "db676e1d5783",
-    "tile_pillar": "19e79799262d",
+    "tile_pillar": "37421ff918ce",
     "tile_raised": "2f4671a247f1",
     "tile_stream": "a29c985adca8",
     "tile_vent": "36ff401b8d80",

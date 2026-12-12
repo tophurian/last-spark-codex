@@ -42,6 +42,8 @@ async function openGame(link = url) {
     route.request().url().startsWith('http://' + origin + '/') ? route.continue() : route.abort())
   // Do not contact outside STUN or TURN servers when running this test.
   await page.addInitScript(() => {
+    // Both seats use the keyboard. A real gamepad can join either test window.
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[]})
     const LocalRTC = window.RTCPeerConnection
     window.RTCPeerConnection = class extends LocalRTC {
       constructor(options) { super({...options,iceServers:[]}) }

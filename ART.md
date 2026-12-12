@@ -28,6 +28,7 @@ For play, the smaller sprites need readable silhouettes and consistent motion in
 
 - [Hero rigs](tools/heroes.mjs) produce 46 sheets. A sheet holds four frames in each of eight directions. A blue lens distinguishes the bronze Guardian from the hostile machines. The Cactus has a flower and a red bandana. The Armadillo's plated shell curls into its own rolling animation.
 - [Enemies and ruins](tools/ruins.mjs) draw the ten regular Guardians, two boss bodies and six terrain textures. The [renderer](world.js) adds live attack warnings, light, shadow, ramps, hazards, doors and the isometric map.
+- [Animated braziers](gallery.html#braziers) share the heroes' dark outlines and the Guardian's bronze highlights. Each flame cycles through 12 poses. The two at the exit turn turquoise when the room is clear. Carved pillars and gate fittings repeat the same diamond motif.
 - [Equipment](tools/icons.mjs) draws 27 weapons, eight team relics and seven parts. The item type determines the silhouette. Each item uses the same drawing on the floor and in the backpack.
 - The [title and button icons](art.js) and [app emblem](spark.svg) use vector paths. Silkscreen and Chakra Petch are local fonts with licenses in the fonts folder.
 

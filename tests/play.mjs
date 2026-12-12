@@ -135,6 +135,38 @@ try{
     const value=await gallery.locator('#roster .sprite').last().evaluate(el=>parseFloat(getComputedStyle(el).backgroundPositionY))
     assert.ok(Math.abs(value-100*i/7)<.01)
   }
-  console.log('PASS art gallery, 10 poses and 8 directions')
+  const flames=gallery.locator('#braziers .flame')
+  assert.equal(await flames.count(),2)
+  await gallery.emulateMedia({reducedMotion:'no-preference'})
+  assert.deepEqual(await flames.first().evaluate(async el=>{
+    const img=new Image()
+    img.src=getComputedStyle(el).backgroundImage.slice(5,-2)
+    await img.decode()
+    return [img.naturalWidth,img.naturalHeight,getComputedStyle(el).backgroundSize]
+  }),[12*64,2*64,'1200% 200%'])
+  for(const [row,el] of (await flames.all()).entries()){
+    const frames=await el.evaluate(node=>{
+      const [animation]=node.getAnimations()
+      animation.pause()
+      return Array.from({length:12},(_,i)=>{
+        animation.currentTime=1000*(i+.5)/12
+        const css=getComputedStyle(node)
+        return [Math.round(parseFloat(css.backgroundPositionX)*11/100),parseFloat(css.backgroundPositionY)]
+      })
+    })
+    assert.deepEqual(frames,Array.from({length:12},(_,i)=>[i,row*100]))
+  }
+  await gallery.emulateMedia({reducedMotion:'reduce'})
+  await gallery.setViewportSize({width:375,height:812})
+  const sizes=await gallery.locator('#braziers .sprite').evaluateAll(nodes=>nodes.map(node=>{
+    const {width,height,top}=node.getBoundingClientRect()
+    return [width,height,top,getComputedStyle(node).animationName]
+  }))
+  assert.equal(sizes.length,3)
+  for(const [width,height,top,animation] of sizes){
+    assert.ok(width>0&&width===height&&width===sizes[0][0]&&top===sizes[0][2])
+    assert.equal(animation,'none')
+  }
+  console.log('PASS art gallery, 10 poses, 8 directions, 12 brazier frames, both colors and reduced motion')
   assert.deepEqual(errors,[])
 }finally{await browser.close();server.close()}

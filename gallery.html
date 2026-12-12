@@ -27,6 +27,17 @@ article p{line-height:1.5;font-size:1.1rem;color:#c0d4e6;max-width:48rem}
 .tile{display:flex;align-items:center;flex-direction:column;text-align:center;background:radial-gradient(ellipse at center,#1b3454,#101b33);border:1px solid #2c4263;padding:.55rem .3rem .8rem;gap:.33rem}
 .tile b{font-size:clamp(.86rem,1.25vw,1.05rem)}
 .tile .sprite{width:100%;height:auto;aspect-ratio:1;animation-duration:.75s}
+#braziers{scroll-margin-top:1.5rem}
+#braziers h2{margin-bottom:.6rem}
+.sconces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1rem;padding:.75rem 0 1rem;border:1px solid #2c4263;background:linear-gradient(#121f39,#0c152a)}
+.sconces figure{margin:0;display:grid;justify-items:center;gap:.5rem;color:var(--text);font-weight:bold}
+.sconces figure:first-child{color:#ffd48d;background:radial-gradient(ellipse 44% 44% at 50% 43%,#ff762234,transparent)}
+.sconces figure:last-child{color:#83f7db;background:radial-gradient(ellipse 44% 44% at 50% 43%,#23edc42e,transparent)}
+.sconces .sprite{width:min(128px,28vw);height:auto;aspect-ratio:1}
+.sconces .flame{background-image:url(sprites/sheet_brazier.png);background-size:1200% 200%;animation:brazier 1s steps(12) infinite}
+.sconces .aqua{background-position-y:100%}
+/* One horizontal step per frame. The flame color stays on its own row. */
+@keyframes brazier{to{background-position-x:calc(1200% / 11)}}
 .grid{grid-template-columns:repeat(auto-fit,minmax(7.2rem,1fr))}
 .grid .sprite,.grid img{width:5rem;height:5rem}
 .grid .sprite{background-size:400% 400%}
@@ -45,6 +56,15 @@ summary{cursor:pointer;font:bold 1rem Pixel;color:var(--mint)}
 <p>Pick an action and turn the party to see how each hero moves. The Armadillo has a special rolling form.</p>
 <div class="controls" id="moves"></div><div class="controls" id="directions"></div>
 <section id="roster"></section>
+<section id="braziers" aria-labelledby="braziers-heading">
+<h2 id="braziers-heading">Wall braziers</h2>
+<p>The east gate’s flames turn aqua when the way is clear.</p>
+<div class="sconces">
+  <figure><span class="sprite flame" aria-hidden="true"></span><figcaption>Ember</figcaption></figure>
+  <figure><span class="sprite" aria-hidden="true" style="background-image:url(sprites/sheet_adventurer_idle.png)"></span><figcaption>Adventurer</figcaption></figure>
+  <figure><span class="sprite flame aqua" aria-hidden="true"></span><figcaption>Aqua</figcaption></figure>
+</div>
+</section>
 <h2>Guardians &amp; bosses</h2><section class="grid" id="monsters"></section>
 <h2>Weapons</h2><section class="grid" id="arms"></section>
 <h2>Team relics</h2><section class="grid" id="relics"></section>
