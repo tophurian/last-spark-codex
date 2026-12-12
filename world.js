@@ -554,13 +554,11 @@ const stride={
 function walkFrame(o) {
   return ((o.walk||0)*2/(stride[o.hero||o.type]||.36))&3;
 }
-function weapon(c,art,type,x,y,a,len,body) {
+function heldWeapon(c,art,type,x,y,a) {
   const im=art['wpn_'+type];
   if (!im?.width) return;
   c.save();c.translate(x,y);c.rotate(a);
-  // Most icons point east and have a small transparent gutter at each end.
-  // Account for it so the end of the blade reaches its collision point.
-  c.drawImage(im,-len*.09,-body/2,len*1.18,body);
+  c.drawImage(im,-2,-18,36,36);
   c.restore();
 }
 function hero(c,g,art,p) {
@@ -582,8 +580,7 @@ function hero(c,g,art,p) {
   glow(c,x,y,57,color,p.inv>0 ? .33 : .13);
   // Show hand-held equipment in front of the player while aiming, behind
   // the body when aiming north. The swing gets its own geometry below.
-  const reach=held?.kind==='ranged'?31:34;
-  const hand=()=>weapon(c,art,held.type,x+cos(aim)*5,y+sin(aim)*4+3,aim,reach,34);
+  const hand=()=>heldWeapon(c,art,held.type,x+cos(aim)*5,y+sin(aim)*4+3,aim);
   const show=held&&!striking&&!spin&&!ghost&&!['hurt','defeat'].includes(p.anim);
   if (show&&sin(a)<-.48) hand();
   if (spin) {
@@ -700,6 +697,115 @@ function shot(c,g,v,art) {
   }
   c.restore();
 }
+// The source sprites are doubled 32px drawings. Cut along their integral
+// pixel columns and use the same scale on both axes, including on diagonals.
+function piece(c,im,left,right,x,scale) {
+  const w=right-left;
+  c.drawImage(im,2*left,0,2*w,64,x,-16.5*scale,w*scale,32*scale);
+}
+// Scale and cut column. Keep the grip at the hand and the point at the hit test.
+const fittings={
+  sword:[1.5,16], great:[1.75,15], daggers:[1.15,16],
+  axe:[1.45,11], maul:[1.5,11], pike:[1.3,6], ring:[1.45,5]
+};
+function blade(c,x,end,great) {
+  const h=great?11:7,tip=end-(great?17:13),mid=(x+tip)/2;
+  poly(c,[x,-h,mid,-h-1,tip,-h,end,0,tip,h,mid,h+1,x,h],'#43557c','#090c23',3);
+  poly(c,[x,-h,mid,-h-1,tip,-h,end-1,0,x,0],'#abcfdf');
+  poly(c,[x,h-2,tip,h-2,end-1,0,tip,h,mid,h+1,x,h],'#748fb0');
+  line(c,x,-h+1,tip,-h+1,'#fffef9',2);
+  line(c,tip,-h+1,end-1,0,'#e6fcff',2);
+  if(great) {
+    poly(c,[x,-4,tip-2,-3,tip+6,0,tip-2,3,x,4],'#3e205b','#212568',1);
+    line(c,x,-2,tip-4,-2,'#9150df',2);
+    for(let u=x+6;u<tip-6;u+=13){
+      poly(c,[u-3,0,u,-3,u+3,0,u,3],'#ca84ff');
+      box(c,u-1,-1,2,2,'#fff8ff');
+    }
+    line(c,mid,10,tip,h-1,'#e6fcff',2);
+  }else{
+    poly(c,[x,-1,tip+5,0,x,2],'#12365d');
+    line(c,x,-1,mid,-1,'#acffee',1);
+  }
+  poly(c,[tip-5,-h-5,tip-3,-h-1,tip+1,-h,tip-3,-h+1,tip-5,-h+4,tip-6,-h+1,tip-10,-h,tip-6,-h-1],
+    '#fffef9',great?'#ca84ff':'#4cceff',1);
+}
+function solidWeapon(c,im,type,len) {
+  const [scale,seam]=fittings[type], grip=(seam-1)*scale;
+  if(type==='sword'||type==='great') {
+    blade(c,grip-2,len,type==='great');
+    piece(c,im,1,seam,0,scale);
+    return;
+  }
+  if(type==='daggers') {
+    for(const s of [-1,1]) {
+      const x=grip-1,y=s*5.75,b=s===1?len:len-3;
+      poly(c,[x,y-4,b-6,y-3,b,y-6,b-2,y+1,b-8,y+4,x,y+4],'#748fb0','#090c23',2);
+      poly(c,[x,y-4,b-6,y-3,b,y-6,b-4,y,x,y],'#e6fcff');
+      line(c,x,y,b-5,y,s===1?'#0cabba':'#9150df',1.5);
+      line(c,b-5,y,b-1,y-4,'#fffef9',1.5);
+    }
+    piece(c,im,1,seam,0,scale);
+    return;
+  }
+  const head=len-(31-seam)*scale;
+  // A returning pike slides back through the hand at the end of its thrust.
+  if(head<grip) {
+    piece(c,im,1,31,len-30*scale,scale);
+    return;
+  }
+  const a=grip-1,b=head+1;
+  line(c,a,.5,b,.5,'#090c23',9);
+  line(c,a,.5,b,.5,'#9f4540',6);
+  line(c,a,-1.5,b,-1.5,'#ffad60',2);
+  line(c,a,3,b,3,'#682d3c',2);
+  for(let m=b-6;m>a+4;m-=26){
+    line(c,m,-3,m,4,'#612b34',5);
+    line(c,m,-3,m,3,'#dc852f',3);
+    box(c,m-1,-3,2,2,'#ffe78a');
+  }
+  piece(c,im,1,seam,0,scale);
+  piece(c,im,seam,31,head,scale);
+}
+function link(c,x,y,a,n) {
+  c.save();c.translate(x,y);c.rotate(a);
+  const wide=n%2===0,brass=n%4===0;
+  const h=wide?3.1:1.15;
+  oval(c,0,0,4.8,h,null,'#090c23',4);
+  oval(c,0,0,4.8,h,null,brass?'#dc852f':'#748fb0',2);
+  line(c,-3,-h+.6,1,-h,brass?'#ffe78a':'#e6fcff',1.4);
+  c.restore();
+}
+function lash(c,im,v,len) {
+  const whip=v.type==='whip',phase=sat(v.t/v.duration);
+  const end=len-(whip?16:24),start=Math.min(13,end),span=end-start;
+  // Anchor both ends. A travelling ripple straightens on the snap, while
+  // the flail's chain trails its spinning weight. Keep slack near the hit line.
+  const slack=Math.min(span*.18,whip?6.5-5*sin(phase*Math.PI)**6:6);
+  const offset=t=>v.flip*slack*sin(Math.PI*t)*(whip?sin(TAU*(t-1.6*phase)):-1);
+  if(span>0) {
+    // Pay out whole links from the grip as the tip travels away from it.
+    for(let d=span,n=0;d>0;d-=6.8,n++){
+      const next=Math.max(0,d-6.8),u=offset(d/span),w=offset(next/span);
+      link(c,start+(d+next)/2,(u+w)/2,Math.atan2(u-w,d-next),n);
+    }
+  }
+  piece(c,im,1,11,0,1.4);
+  if(!whip) {
+    piece(c,im,14,32,end,24/18);
+    return;
+  }
+  // The coiled icon's turquoise barb opens out into a faceted point.
+  c.save();c.translate(len,0);
+  poly(c,[-17,-3,-11,-7,-2,-4,0,0,-10,7,-17,3],'#126582','#090c23',2);
+  poly(c,[-15,-2,-11,-5,-2,-3,-11,4],'#47edda');
+  poly(c,[-11,4,-2,-3,-2,0,-10,5],'#0cabba');
+  line(c,-14,-2,-11,-5,'#f3ffef',2);
+  line(c,-11,-5,-4,-3,'#acffee',1.5);
+  box(c,-19,-4,5,9,'#090c23');
+  box(c,-18,-3,3,7,'#dc852f');box(c,-18,-3,3,2,'#ffe78a');
+  c.restore();
+}
 function swing(c,g,art,v) {
   const owner=g.players[v.owner];
   const z=owner?owner.z+1.35*owner.lift:elevation(g,v.x,v.y);
@@ -707,8 +813,12 @@ function swing(c,g,art,v) {
   const len=Math.hypot(u-x,w-y),a=Math.atan2(w-y,u-x);
   c.save();
   glow(c,u,w,19,v.color||GOLD,.46);
-  line(c,x,y,u,w,'#fff3c153',Math.max(3,(v.r||.1)*W));
-  weapon(c,art,v.type,x,y,a,len,Math.max(29,Math.min(len*1.03,52)));
+  const im=art['wpn_'+v.type];
+  c.translate(x,y);c.rotate(a);
+  if(im?.width){
+    if(v.type==='whip'||v.type==='flail') lash(c,im,v,len);
+    else if(fittings[v.type]) solidWeapon(c,im,v.type,len);
+  }
   c.restore();
 }
 function effect(c,g,v) {

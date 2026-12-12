@@ -43,6 +43,16 @@ article p{line-height:1.5;font-size:1.1rem;color:#c0d4e6;max-width:48rem}
 .grid .sprite{background-size:400% 400%}
 #monsters{grid-template-columns:repeat(6,1fr)}
 #tiles{grid-template-columns:repeat(6,1fr)}
+#swings{scroll-margin-top:1.5rem;display:grid;grid-template-columns:1fr minmax(0,800px);align-items:center;gap:1.5rem;margin-top:2rem;background:#101b33;border:1px solid #2c4263;padding-left:1.5rem}
+#swings h2{margin-top:0}
+#swings .controls{margin-bottom:0}
+#swing-weapon{width:100%;font:inherit;font-weight:bold;color:var(--gold);background:#081326;border:1px solid #4d7195;padding:.55rem}
+#swings button{flex:auto;padding:.55rem .65rem}
+#swing-boost::before{content:'';width:.7rem;height:.7rem;border:2px solid currentColor}
+#swing-boost.active::before{background:currentColor;box-shadow:inset 0 0 0 2px var(--gold)}
+#swing-stage{width:100%;height:auto;display:block;background:#081326}
+@media(max-width:1120px){#swings{grid-template-columns:15rem 1fr}}
+@media(max-width:780px){#swings{grid-template-columns:1fr;gap:1rem;padding:0}#swings>div{padding:1rem 1rem 0}#swings h2{margin-bottom:.4rem}#swings .controls{margin-top:.75rem}#swing-weapon{width:auto;flex:auto}}
 details{margin-top:2rem}
 summary{cursor:pointer;font:bold 1rem Pixel;color:var(--mint)}
 @media(max-width:700px){#roster{grid-template-columns:repeat(3,1fr)}#monsters,#tiles{grid-template-columns:repeat(3,1fr)}nav{gap:.8rem}nav a:first-child{font-size:.85rem}.controls button{padding:.5rem .7rem}}
@@ -66,6 +76,18 @@ summary{cursor:pointer;font:bold 1rem Pixel;color:var(--mint)}
 </div>
 </section>
 <h2>Guardians &amp; bosses</h2><section class="grid" id="monsters"></section>
+<section id="swings" aria-labelledby="swings-heading">
+  <div>
+    <h2 id="swings-heading">Melee swings</h2>
+    <p>Compare each strike in slow motion. Toggle the Reach rune to extend its range.</p>
+    <div class="controls">
+      <select id="swing-weapon" aria-label="Melee weapon"></select>
+      <button id="swing-boost" aria-pressed="false">+50% Reach</button>
+      <button id="swing-pause">Pause</button>
+    </div>
+  </div>
+  <canvas id="swing-stage" class="pix" width="400" height="328" aria-label="Melee animation preview"></canvas>
+</section>
 <h2>Weapons</h2><section class="grid" id="arms"></section>
 <h2>Team relics</h2><section class="grid" id="relics"></section>
 <h2>Workbench parts</h2><section class="grid" id="parts"></section>
@@ -109,5 +131,77 @@ for(const [id,collection,prefix] of [['arms',weapons,'wpn_'],['relics',powers,'p
   el(id).innerHTML=Object.entries(collection).map(([id,[name]])=>card(pic(prefix+id),name)).join('')
 }
 el('tiles').innerHTML=['Floor','Raised','Pillar','Stream','Vent','Hot'].map(n=>card(pic('tile_'+n.toLowerCase()),n)).join('')
+
+async function swingPreview(){
+  const stage=el('swing-stage'),pick=el('swing-weapon'),boost=el('swing-boost'),pause=el('swing-pause')
+  const info=await (await fetch('version.json',{cache:'no-store'})).json()
+  const [R,W]=await Promise.all([import('./rules.js?v='+info.rules),import('./world.js?v='+info.world)])
+  const melee=Object.keys(R.weapons).filter(type=>R.weapons[type][3]>0)
+  const art={}
+  const names=['tile_floor','tile_raised','tile_pillar','sheet_brazier','sheet_adventurer_idle','sheet_adventurer_slash','sheet_adventurer_thrust',...melee.map(type=>'wpn_'+type)]
+  await Promise.all(names.map(name=>{
+    const img=art[name]=new Image()
+    img.src='sprites/'+name+'.png?v='+info.sprites[name]
+    return img.decode()
+  }))
+  for(const type of melee)pick.add(new Option(R.weapons[type][0],type))
+  pick.value='whip'
+  const scene=document.createElement('canvas')
+  scene.width=1280;scene.height=720
+  const ctx=stage.getContext('2d'),world=scene.getContext('2d')
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  let g,paused=reduced.matches,visible=false,frame,last,rest
+  function draw(){
+    const [x,y]=W.screen(g,g.players[0])
+    const offset=({whip:82,pike:116,ring:200,flail:200})[pick.value]||150
+    W.draw(world,g,art)
+    ctx.drawImage(scene,x-offset,y-174,stage.width,stage.height,0,0,stage.width,stage.height)
+  }
+  function tick(now){
+    const dt=Math.min(.03,(now-last)/2000)
+    last=now
+    if(g.swings.length)rest=.24
+    else rest-=dt
+    R.step(g,[{ax:1,melee:rest<=0}],dt)
+    draw()
+    frame=requestAnimationFrame(tick)
+  }
+  function schedule(){
+    cancelAnimationFrame(frame)
+    pause.textContent=paused?'Play':'Pause'
+    if(visible&&!document.hidden&&!paused){
+      last=performance.now()
+      frame=requestAnimationFrame(tick)
+    }
+  }
+  function equip(){
+    const type=pick.value,[name,dmg,delay,reach]=R.weapons[type]
+    g=R.create(['adventurer'],9)
+    const p=g.players[0]
+    Object.assign(R.current(p,'melee'),{name,type,mod:'',dmg,delay,reach})
+    Object.assign(p,{x:8,y:6,z:0,inv:0})
+    g.items=[]
+    g.team.rune=boost.classList.contains('active')?.5:0
+    rest=.24
+    R.step(g,[{ax:1,melee:true}],.001)
+    // Start at full extension so the two reaches can be compared while paused.
+    const s=g.swings[0]
+    while(s.t<s.duration/2-1e-9)R.step(g,[{ax:1}],Math.min(.1,s.duration/2-s.t))
+    stage.setAttribute('aria-label',name+(g.team.rune?' with +50% Reach':' at normal reach'))
+    draw()
+  }
+  pick.onchange=equip
+  boost.onclick=()=>{boost.setAttribute('aria-pressed',boost.classList.toggle('active'));equip()}
+  pause.onclick=()=>{paused=!paused;schedule()}
+  reduced.onchange=()=>{paused=reduced.matches;schedule();if(paused)equip()}
+  document.addEventListener('visibilitychange',schedule)
+  equip()
+  stage.dataset.ready='true'
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;schedule()}).observe(stage)
+}
+swingPreview().catch(error=>{
+  console.error(error)
+  el('swings').replaceChildren('The melee preview could not load. Refresh to try again.')
+})
 </script>
 </body></html>

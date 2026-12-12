@@ -24,6 +24,44 @@ const wait=(p,expr)=>p.waitForFunction('(()=>{const {g,seats,ui,live}=window.ins
 const raf=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))))
 try{
   const p=await session()
+  // Audit actual canvas draw calls. A reach upgrade may add links or shaft
+  // length, but it must never rescale either axis of an individual fitting.
+  await p.evaluate(()=>{
+    const {R,W,images}=inspectGame().live
+    const canvas=document.createElement('canvas')
+    canvas.width=1280;canvas.height=720
+    const ctx=canvas.getContext('2d'),draw=ctx.drawImage.bind(ctx)
+    for(const [type,[name,dmg,delay,reach]] of Object.entries(R.weapons)){
+      const g=R.create(['adventurer'],9),hero=g.players[0]
+      const kind=reach?'melee':'ranged'
+      Object.assign(R.current(hero,kind),{type,dmg,delay,reach})
+      hero.last=kind
+      const sizes=[]
+      ctx.drawImage=(img,...args)=>{
+        if(img===images['wpn_'+type]){
+          const [sw,sh]=args.length===8?args.slice(2,4):[img.width,img.height]
+          const [dw,dh]=args.slice(-2)
+          if(Math.abs(dw/sw-dh/sh)>1e-6)throw Error('Distorted '+name)
+          sizes.push(dh/sh)
+        }
+        draw(img,...args)
+      }
+      W.draw(ctx,g,images)
+      if(!sizes.length)throw Error('Missing held '+name)
+      if(!reach)continue
+      const strikes=[0,.5].map(rune=>{
+        const run=structuredClone(g)
+        run.team.rune=rune
+        R.step(run,[{ax:1,melee:true}],.12)
+        sizes.length=0
+        W.draw(ctx,run,images)
+        if(!sizes.length)throw Error('Missing swing for '+name)
+        return sizes.join()
+      })
+      if(strikes[0]!==strikes[1])throw Error('Resized fittings on '+name)
+    }
+  })
+  console.log('PASS 27 held weapons and 9 melee animations at base and boosted reach')
   await p.keyboard.press('ArrowRight')
   await p.keyboard.press('j')
   await wait(p,"seats[0]?.hero==='guardian'&&seats[0]?.ready")
@@ -192,5 +230,23 @@ try{
     assert.equal(animation,'none')
   }
   console.log('PASS art gallery, 10 poses, 8 directions, 12 brazier frames, both colors and reduced motion')
+  const stage=gallery.locator('#swing-stage')
+  await stage.scrollIntoViewIfNeeded()
+  await gallery.waitForSelector('#swing-stage[data-ready="true"]',{timeout:7000})
+  const weapon=gallery.locator('#swing-weapon'), boost=gallery.locator('#swing-boost')
+  assert.equal(await weapon.inputValue(),'whip')
+  assert.equal(await weapon.locator('option').count(),9)
+  assert.equal(await boost.getAttribute('aria-pressed'),'false')
+  const still=()=>stage.evaluate(canvas=>canvas.toDataURL())
+  const normal=await still()
+  await boost.click();await raf(gallery)
+  assert.equal(await boost.getAttribute('aria-pressed'),'true')
+  const long=await still()
+  assert.notEqual(long,normal,'Reach preview changes the displayed strike')
+  await weapon.selectOption('ring');await raf(gallery)
+  assert.notEqual(await still(),long,'Gallery can switch weapons')
+  const bounds=await stage.boundingBox()
+  assert.ok(bounds.x>=0&&bounds.x+bounds.width<=375)
+  console.log('PASS mobile swing gallery, weapon selection and reach toggle')
   assert.deepEqual(errors,[])
 }finally{await browser.close();server.close()}

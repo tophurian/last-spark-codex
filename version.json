@@ -1,8 +1,8 @@
 {
-  "id": "6ff17e3",
-  "note": "Arc Caster lightning behind heroes",
+  "id": "9e31ccb",
+  "note": "Chain Whip and melee animations",
   "rules": "0afaa629da55",
-  "world": "770ca857cf0f",
+  "world": "a26f9192af9b",
   "menus": "615e7e7ca6ea",
   "sprites": {
     "aug_coil": "2226a8959735",
