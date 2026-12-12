@@ -1,0 +1,14 @@
+{
+  "name": "last-spark-codex",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stamp": "node tools/stamp.mjs",
+    "test": "node tests/rules.mjs && node tests/play.mjs && node tests/network.mjs && node tests/party.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.58.2",
+    "ws": "^8.18.0"
+  }
+}

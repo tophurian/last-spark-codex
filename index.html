@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#081326">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Pick a hero and explore shifting ruins solo, with friends on the couch, or in an online party. A pixel-art dungeon crawler for one to four players.">
+<title>Last Spark · Codex Edition</title>
+<link rel="icon" href="spark.svg">
+<link rel="apple-touch-icon" href="spark-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="terrace.png" as="image">
+<script defer src="peerjs.min.js"></script>
+</head>
+<body>
+<main id="game">
+<div id="scene"><div id="fireflies"></div></div>
+<canvas id="field" width="1280" height="720" aria-label="Last Spark dungeon"></canvas>
+<div id="hud"></div>
+<div id="interface"></div>
+<div id="utility"></div>
+<div id="mobile"></div>
+<div id="stickL" class="stick"><i></i></div><div id="stickR" class="stick"><i></i></div>
+<div id="notice" role="status" aria-live="polite">Lighting the torches…</div>
+<div id="dialog"></div>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>

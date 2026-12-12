@@ -1,0 +1,23 @@
+{
+  "name": "Last Spark · Codex Edition",
+  "short_name": "Last Spark",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#081326",
+  "theme_color": "#081326",
+  "icons": [
+    {
+      "src": "spark-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "spark-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

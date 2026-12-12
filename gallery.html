@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#081326">
+<title>Last Spark · Art &amp; animation</title>
+<link rel="icon" href="spark.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+:root{font-size:clamp(14px,1.26vw,17px);background:#060d21}
+body{width:100%;height:auto;overflow:auto;padding-bottom:5rem}
+article,nav{width:min(1120px,92vw);margin:auto}nav{display:flex;align-items:center;gap:1.4rem;height:4.6rem}
+nav a:first-child{margin-right:auto;display:flex;align-items:center;gap:.6rem;color:var(--gold);font:1.04rem Pixel}
+a{color:var(--mint);text-decoration:none;font-weight:700}a:hover{color:white}
+nav img{width:2rem}
+header{height:clamp(185px,39vw,460px);background:linear-gradient(transparent 30%,#070e22ab 82%,#060d21),url(terrace.png) center 55%/cover;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding-top:1.8rem}
+header a{width:min(82vw,40rem);margin:auto auto 0;line-height:0}
+header img{width:100%}
+h1,h2{font:700 clamp(1.03rem,2.1vw,1.55rem) Pixel;color:var(--gold);margin:2rem 0 1.2rem}
+h1{margin:0;font-size:clamp(1.3rem,3.4vw,2.6rem);text-align:center;color:#fff4d2;text-shadow:.12rem .17rem #0a1028}
+article p{line-height:1.5;font-size:1.1rem;color:#c0d4e6;max-width:48rem}
+.controls{display:flex;flex-wrap:wrap;gap:.52rem;margin:1.2rem 0}
+.controls button{padding:.55rem 1rem;border:.1rem solid #375071;background:#142240;color:#cae3f3}
+.controls .active{background:#fed277;color:#201b2c;border-color:#ffe2a3}
+#roster,.grid{display:grid;gap:.64rem;grid-template-columns:repeat(5,1fr)}
+.tile{display:flex;align-items:center;flex-direction:column;text-align:center;background:radial-gradient(ellipse at center,#1b3454,#101b33);border:1px solid #2c4263;padding:.55rem .3rem .8rem;gap:.33rem}
+.tile b{font-size:clamp(.86rem,1.25vw,1.05rem)}
+.tile .sprite{width:100%;height:auto;aspect-ratio:1;animation-duration:.75s}
+.grid{grid-template-columns:repeat(auto-fit,minmax(7.2rem,1fr))}
+.grid .sprite,.grid img{width:5rem;height:5rem}
+.grid .sprite{background-size:400% 400%}
+#monsters{grid-template-columns:repeat(6,1fr)}
+#tiles{grid-template-columns:repeat(6,1fr)}
+details{margin-top:2rem}
+summary{cursor:pointer;font:bold 1rem Pixel;color:var(--mint)}
+@media(max-width:700px){#roster{grid-template-columns:repeat(3,1fr)}#monsters,#tiles{grid-template-columns:repeat(3,1fr)}nav{gap:.8rem}nav a:first-child{font-size:.85rem}.controls button{padding:.5rem .7rem}}
+</style>
+</head>
+<body>
+<nav><a href="./"><img src="spark.svg" alt=""> Last Spark</a><a href="https://github.com/tophurian/last-spark-codex/blob/main/ART.md">Art prompts</a><a href="./">Play game →</a></nav>
+<header><h1>Art &amp; animation</h1><a href="lineup.png"><img src="lineup.png" alt="The five Last Spark character portraits"></a></header>
+<article>
+<h2>Hero animations</h2>
+<p>Pick an action and turn the party to see how each hero moves. The Armadillo has a special rolling form.</p>
+<div class="controls" id="moves"></div><div class="controls" id="directions"></div>
+<section id="roster"></section>
+<h2>Guardians &amp; bosses</h2><section class="grid" id="monsters"></section>
+<h2>Weapons</h2><section class="grid" id="arms"></section>
+<h2>Team relics</h2><section class="grid" id="relics"></section>
+<h2>Workbench parts</h2><section class="grid" id="parts"></section>
+<h2>Dungeon tiles</h2><section class="grid" id="tiles"></section>
+<p><a href="terrace.png">See the full terrace illustration →</a></p>
+</article>
+<script type="module">
+import {heroes,pic} from './art.js'
+import {weapons,powers,parts,guardians} from './rules.js'
+const el=id=>document.getElementById(id)
+const card=(art,label)=>'<div class="tile">'+art+'<b>'+label+'</b></div>'
+const sprite=(name,y=0)=>'<span class="sprite" style="background-image:url(sprites/sheet_'+name+'.png);background-position-y:'+y+'%"></span>'
+let state='Walk',dir=0
+function select(which,choices,initial,onChoose){
+  choices.forEach((label,i)=>{
+    const b=document.createElement('button')
+    b.textContent=label
+    b.setAttribute('aria-pressed',i===initial)
+    b.classList.toggle('active',i===initial)
+    b.onclick=()=>{
+      for(const n of el(which).children){
+        n.setAttribute('aria-pressed',b===n);n.classList.toggle('active',b===n)
+      }
+      onChoose(i,label)
+      update()
+    }
+    el(which).appendChild(b)
+  })
+}
+select('moves',['Idle','Walk','Jump','Slash','Thrust','Shoot','Cast','Hurt','Defeat','Roll'],1,(_,label)=>state=label)
+select('directions',['↓','↙','←','↖','↑','↗','→','↘'],0,i=>dir=i)
+function update(){
+  el('roster').innerHTML=heroes.map(([id,name])=>{
+    const anim=state==='Roll'&&id!=='armadillo'?'Idle':state
+    return card(sprite(id+(anim==='Walk'?'':'_'+anim.toLowerCase()),dir*100/7),name)
+  }).join('')
+}
+update()
+el('monsters').innerHTML=Object.entries(guardians).map(([id,[name]])=>card(sprite('enemy_'+id),name)).join('')+card(sprite('boss'),'Colossus')+card(sprite('boss_kiln'),'Kiln')
+for(const [id,collection,prefix] of [['arms',weapons,'wpn_'],['relics',powers,'pow_'],['parts',parts,'aug_']]){
+  el(id).innerHTML=Object.entries(collection).map(([id,[name]])=>card(pic(prefix+id),name)).join('')
+}
+el('tiles').innerHTML=['Floor','Raised','Pillar','Stream','Vent','Hot'].map(n=>card(pic('tile_'+n.toLowerCase()),n)).join('')
+</script>
+</body></html>

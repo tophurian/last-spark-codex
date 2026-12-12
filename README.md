@@ -1,0 +1,48 @@
+# Last Spark · Codex Edition
+
+[Play the game](https://tophurian.github.io/last-spark-codex/) · [Animated art gallery](https://tophurian.github.io/last-spark-codex/gallery.html) · [Art prompts and process](ART.md) · [Compare the other edition](https://tophurian.github.io/last-spark/)
+
+A one-to-four-player dungeon crawler designed by Topher and Thoren. This edition is an independent implementation of their original design and subsequent playtest requests. The art, simulation, renderer and interface were created for this edition. Both editions use the open-source PeerJS networking library. The games use separate save keys and separate online rooms.
+
+![Five original heroes, from the Adventurer to the Armadillo](lineup.png)
+
+## Play together
+
+Choose a hero, then start the run. Each local controller can pick a hero with the left stick and confirm with A or Cross. Duplicate heroes are welcome. Use Menu or Options to start. Additional controllers can join during a run. On a phone, landscape orientation gives the most room for the two virtual sticks.
+
+For remote play, select **Play online**. The player with the best connection can host, copy an invite or share the five-digit code. The host runs the simulation and keeps the save. Guests send button inputs and receive snapshots. The initial estimate measures the trip to the static site. A guest's in-game ping measures the connection to the host. The host should keep the page active. Some networks block direct WebRTC connections.
+
+| Action | Keyboard and mouse | Xbox / PS5 |
+| --- | --- | --- |
+| Choose and confirm | Arrows, J or click a portrait | Left stick, A / Cross |
+| Start or pause | Enter | Menu / Options |
+| Move and aim | WASD, mouse or arrows | Left and right sticks |
+| Melee and ranged | Right and left mouse buttons | LT and RT / L2 and R2 |
+| Both attacks | Hold J | Hold A / Cross |
+| Jump | Space | B / Circle |
+| Hero ability | Shift | RB / R1 |
+| Take or drop | Tap or hold F | Tap or hold Y / Triangle |
+| Cycle weapons | Wheel for the last attack type | D-pad left/right for melee and up/down for ranged |
+| Map | Tab | View / Create |
+| Pause tabs and players | Q and E, 1 and 2 | Bumpers, triggers |
+| Change run mode in the lobby | Click New run or Resume | LB / L1 |
+
+Run through the ruins, approach either relic to preview it and take one for the whole team. Powers stack. Each player also has their own backpack. Open Equipment to select an item on the left and choose its slot on the right. Up to three parts modify your ranged attacks at the workbench. Use ramps or jump to climb. Jump across hazards or lure a Guardian into one. If a teammate falls, look for a Vital Core or finish the boss. Gather at the east gate to continue.
+
+**Save** is in Pause → Menu. It records the room, enemies, hazards, drops, inventory, cooldowns and party state in the host browser. Select Resume in the lobby to use that checkpoint. A fresh run leaves the manual checkpoint intact until you save again. Every two boss victories unlock a starting boost, up to five.
+
+## Compare builds
+
+Try the same hero, group size and controls in each edition. In this edition, [a fixed seed](https://tophurian.github.io/last-spark-codex/?seed=713) makes the initial layout repeatable. Loot and subsequent encounters can change as you play. The two editions use different generators. Save data and room codes are local to each edition.
+
+## Develop
+
+Use Node 22 or newer. Run `node tools/serve.mjs` and visit [the local page](http://127.0.0.1:48838/last-spark-codex/). There is no production build step. GitHub Pages serves the root of main.
+
+- `rules.js` holds the simulation, equipment and procedural rooms. Positions are in tiles and time is in seconds.
+- `world.js` renders lights, terrain, actors, effects and the relief map. `menus.js` draws the interface.
+- `app.js`, `engine.js`, `input.js` and `network.js` coordinate play, controller mapping, snapshots and WebRTC.
+- For content changes, run `node tools/stamp.mjs "Description of the update"` before committing. The game checks the manifest every ten seconds. Updated rules, menus, world and sprite sheets are exercised offscreen and swapped between frames. Changes to the page shell, input or networking still require a reload.
+- Use `npm ci`, `npx playwright-core install chromium` and `npm test` for simulation, browser and network tests. The multiplayer tests use a loopback signaling server and real peer connections. To use a compatible server manually, append `?peer=hostname:port` to the game URL.
+
+PeerJS is distributed under its [MIT license](peerjs.LICENSE.txt). Font licenses are in [fonts](fonts/).

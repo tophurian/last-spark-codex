@@ -1,0 +1,134 @@
+import {icon,heroes,heroFor,colors,key,button as btn,itemIcon,pic,portrait,title,esc,timeText} from './art.js'
+const pill=(n,lock=false)=>`<b class="pill" style="--p:${colors[n]}">P${n+1}${lock?icon('check'):''}</b>`
+const cls=b=>b?' selected':''
+export const tabs=['Equipment','Stats','Menu']
+export const menuRows=['Save run','Controls','Remap gamepad','Touch settings','Full screen','Sound','End run']
+export const groups=['melee','ranged','part']
+export const names=['Adventurer','Guardian','Rift Walker','Cactus','Armadillo']
+export const labels=['Both attacks / Confirm','Jump / Back','Spare','Take / Drop','Previous tab','Hero ability','Melee','Ranged','Map','Pause / Start','Left stick click','Right stick click','Previous ranged','Next ranged','Previous melee','Next melee']
+export const padNames=['A / ×','B / ○','X / □','Y / △','LB / L1','RB / R1','LT / L2','RT / R2','View','Menu','LS','RS','↑','↓','←','→']
+const num=(n,limit)=>Number.isInteger(n)&&n>=0&&n<limit?n:0
+export function lobby({seats,ui,save,net,mode,R,legacy}){
+  const focus=num(ui.focus,4), slot=seats[focus], id=heroFor(slot?.hero||(ui.resume&&(save?.players?.[0]?.hero||save?.hero)))[0], touch=mode==='touch',pad=mode==='pad'
+  const [_,name,special,desc,one,two,ability,color]=heroFor(id)
+  const choosing=seats.some(s=>!s.ready)
+  const titleText=net.mode==='guest'?'Ready up':ui.resume?'Resume run':'Start run'
+  const online=net.mode!=='offline'
+  const roster=heroes.map(([h,n,,,,,,tint],i)=>{
+    const owners=seats.map((s,j)=>s.hero===h?pill(j,s.ready):'').join('')
+    const selected=h===id
+    return btn('hero:'+i,`<span class="hero-face"><span class="rays"></span><span class="bust" style="--pos:${[0,24.7,50,75,100][i]}%"></span></span><span class="name">${n}</span><span class="flags">${owners}</span><b class="corners"></b>`, 'hero'+cls(selected), n)
+      .replace('<button ',`<button style="--glow:${tint}" aria-pressed="${selected}" `)
+  }).join('')
+  return `<div class="lobby">
+      <div class="brand">${title}<div class="subtitle"><i></i>A Guardian Dungeon<i></i></div></div>
+      <div class="choose">${ui.resume?'Saved party':choosing?'Choose your hero':seats.length?'Party ready':'Choose your hero'}</div>
+      <div class="lineup">${btn('prev',icon('left'),'arrow','Previous hero')}${roster}${btn('next',icon('right'),'arrow','Next hero')}</div>
+      <div class="loadout" style="--tint:${color}"><div class="ability-icon">${icon(ability)}</div><div class="ability"><strong>${special}</strong> <small>${R.bonus(id)}s</small><p>${desc}</p></div>
+        <div class="gear">${[one,two].map(w=>pic('wpn_'+w,R.weapons[w][0])).join('')}</div></div>
+      ${save&&net.mode!=='guest'?`<div class="run-mode">${btn('new','New run',cls(!ui.resume))}${btn('resume','Resume · Dungeon '+Number(save.dungeon),cls(ui.resume))}</div>`:''}
+      <div class="actions">${btn('start',icon('play')+titleText+(!touch?key(pad?'Menu':'Enter'):''),'cta primary')}${btn('online',icon(online?'people':'globe')+(online?'Room '+esc(net.code):'Play online'),'cta secondary')}</div>
+      <div class="join">${icon('pad')} ${seats.length?seats.length+' / 4 joined':'1–4 players'}<i></i>${net.mode==='guest'?'The host starts the run':seats.length===4?'Party full':touch?'Tap a hero to join':'Press a controller button to join'}${legacy?'<i></i>+'+Number(legacy)+' legacy':''}</div>
+      <footer>${touch?'Tap to choose':pad?key('← →')+' Choose '+key('A / ×')+' Ready '+key('B / ○')+' Back':key('← →')+' Choose '+key('J')+' Ready '+key('Esc')+' Back'} <span><a href="gallery.html">Art gallery</a> · By Topher &amp; Thoren</span></footer>
+    </div>`
+}
+const boostLabel={boots:'Speed',coil:'Attack rate',rune:'Reach',ward:'Armor',aegis:'Immunity',focus:'Recharge',might:'Damage'}
+function buffs(g){
+  return Object.entries(boostLabel).filter(([k])=>g.team[k]>0).map(([k,label])=>{
+    const v=Number(g.team[k])
+    return `<span title="${label}">${pic('pow_'+k)}<b>${label}</b> +${k==='ward'?v.toFixed(2).replace(/\.?0+$/,''):k==='aegis'?v.toFixed(1)+'s':Math.round(v*100)+'%'}</span>`
+  }).join('')
+}
+function stats(g,over=false){
+  const best=Math.max(...g.players.map(p=>p.stats.dealt))
+  return `<div class="summary"><div>Dungeon <b>${+g.dungeon}</b></div><div>Rooms cleared <b>${Math.max(0,+g.combat-(g.cleared?0:1))}</b></div><div>Time <b>${timeText(g.time)}</b></div><div>Bosses <b>${+g.clears}</b></div></div>
+    <div class="scores">${g.players.map((p,j)=>`<div style="--p:${colors[j]}">${portrait(heroFor(p.hero)[0])}<strong>${pill(j)} ${heroFor(p.hero)[1]}</strong><p>${p.ghost?'Downed by '+esc(p.killedBy):p.inactive?'Disconnected':+p.hp+' / '+(+p.maxHp)+' HP'}</p><div>Kills <b>${+p.stats.kills}</b></div><div>Damage <b>${Math.round(p.stats.dealt)}</b></div><div>Taken <b>${+p.stats.taken}</b></div>${p.stats.dealt===best&&best>0?'<small>Hard hitter</small>':''}</div>`).join('')}</div>
+    <h3>Team boosts · ${g.powers.length} collected</h3><div class="boosts">${buffs(g)||'Collect a power-up to boost the whole party.'}</div>`
+}
+function equipment(p,ui){
+  const {bag,slot,pick,side}=ui, selected=p.bag[bag], item=p.bag.find(i=>i.uid===pick)||(!side?selected:p.bag.find(i=>i.uid===p[groups[Math.floor(slot/3)]]?.[slot%3]))
+  return `<div class="equipment">
+    <section><h3>Backpack <small>${p.bag.length} items</small></h3>
+    <div class="inspect">${item?`${itemIcon(item)}<div><b>${esc(item.name)}</b><p>${esc(item.desc)}</p></div>`:'Choose gear to inspect it.'}</div>
+    <div class="inventory">${Array.from({length:Math.max(24,Math.ceil(p.bag.length/8)*8)},(_,i)=>{
+      const w=p.bag[i]
+      return !w?'<i></i>':btn('bag:'+i,itemIcon(w)+(p[w.kind]?.includes(w.uid)?'<span>◆</span>':''),'slot'+cls(pick===w.uid||(!side&&bag===i)),esc(w.name))
+    }).join('')}</div></section>
+    <section class="slots">${groups.map((kind,j)=>`<h3>${['Melee','Ranged','Workbench'][j]} <small>${['← →','↑ ↓','Stack parts'][j]}</small></h3><div>${p[kind].map((uid,k)=>{
+      const w=p.bag.find(o=>o.uid===uid), active=kind!=='part'&&w&&k===(kind==='melee'?p.mi:p.ri)
+      return btn('slot:'+(j*3+k),w?itemIcon(w)+(active?'<span>◆</span>':''):'+', 'slot'+cls(side&&slot===j*3+k)+(pick&&kind!==item?.kind?' dim':''), w?esc(w.name):'Empty slot')
+    }).join('')}</div>`).join('')}</section>
+  </div>`
+}
+export function paused({g,ui,mode,sound}){
+  const pad=mode==='pad', p=g.players[num(ui.player,g.players.length)], panel=num(ui.tab,3)
+  const page=panel===0?equipment(p,ui):panel===1?stats(g):`<div class="menulist">${menuRows.map((s,i)=>btn('menu:'+i,s+(i===5?(sound?' · On':' · Off'):'')+icon('right'),cls(ui.row===i)+(i===6?' warning':''))).join('')}</div>`
+  return `<div class="shade"><div class="panel paused"><header>
+     <div class="tabs">${tabs.map((s,j)=>btn('tab:'+j,s,cls(j===panel))).join('')}</div>${btn('unpause',icon('close'),'square','Resume play')}</header>
+     <div class="bar"><span>Paused · ${esc(g.title)}</span>${panel===0?g.players.map((q,j)=>btn('player:'+j,pill(j)+heroFor(q.hero)[1],cls(p===q))).join(''):''}</div>
+     ${page}
+     <div class="foot">${panel===0?`${key(pad?'A / ×':'J')} ${ui.pick?'Place':'Select'} ${key(pad?'B / ○':'Esc')} Back ${btn('remove','Unequip')}${btn('drop','Drop')}`:`${key(pad?'LB / RB':'Q / E')} Tabs`}${btn('unpause','Resume '+key(pad?'Menu':'Enter'),'resume')}</div>
+   </div></div>`
+}
+export function recap({g}){
+  return `<div class="shade"><div class="panel recap"><h2>Run complete</h2>${stats(g,true)}<div class="actions">${btn('again','Play again','cta primary')}${btn('home','Choose heroes','cta secondary')}</div></div></div>`
+}
+export function hud({g,ui,R,mode,net}){
+  const map=ui.page==='map', party=g.players.filter(p=>!p.inactive), pad=mode==='pad', mobile=mode==='touch'
+  const tips=party.map(p=>[p,R.nearItem(g,p)]).filter(([,o])=>o)
+  const boss=g.enemies.find(e=>e.boss&&e.hp>0)
+  const hint=map?'Higher tiles are brighter. Use ramps or jump to climb.':g.toastT>0?esc(g.toast):g.cleared?(g.items.some(i=>i.kind==='power')?'Choose one team boost or head east →':'Gather at the east gate →')+(party.length>1?'  '+Number(g.atExit)+'/'+party.length:''):party.some(p=>p.ghost)?'Look for a Vital Core to revive your ally.':'Defeat the Guardians'
+  const bars=party.map(p=>{
+    const h=heroFor(p.hero),j=num(p.id,4)
+    return `<div class="health" style="--p:${colors[j]}">${portrait(h[0])}<div><div>${pill(j)} <b>${p.ghost?'Ghost':+p.hp+' / '+Number(p.maxHp)}</b></div><div class="hp"><i style="width:${100*p.hp/p.maxHp}%"></i></div><div class="recharge">${h[2]} · ${p.ball>0?Number(p.ball).toFixed(1)+'s':p.cd>0?Number(p.cd).toFixed(1)+'s':'Ready'}</div></div><div class="held">${['melee','ranged'].map(k=>`<span class="${p.last===k?'lit':''}">${itemIcon(R.current(p,k))}</span>`).join('')}</div></div>`
+  }).join('')
+  const tooltip=tips.map(([p,o])=>`<div class="tip">${pill(num(p.id,4))}${itemIcon(o)}<div><b>${esc(o.name)}${o.kind==='power'?' · Team':''}</b> ${esc(o.desc)}</div>${key(pad?'Y / △':mobile?'Take':'F')}</div>`).join('')
+  return `<div class="top"><div class="room"><small>Dungeon ${+g.dungeon} · ${+g.room}/${+g.total}</small><strong>${map?'Relief map':esc(g.title)}</strong><small>${net.mode==='host'?'Room '+esc(net.code):net.mode==='guest'?(net.ping??'…')+' ms':timeText(g.time)}</small></div>${bars}
+    <div class="gamebtns">${btn('map',icon('map'),'square'+cls(map),'Map')}${btn(map?'map':'pause',icon(map?'close':'pause'),'square',map?'Close map':'Pause')}</div></div>
+    <div class="bottom ${tips.length>1?'many':''}">${!map&&tooltip?tooltip:!map&&boss?`<div class="boss">${esc(boss.name||'Guardian')}<meter min="0" max="${+boss.maxHp}" value="${+boss.hp}"></meter>${Math.ceil(boss.hp)}</div>`:`<b>${hint}</b>${map?'':`<div class="boosts">${buffs(g)}</div>`}`}</div>`
+}
+
+export function popup(kind,env) {
+  const {net,ping,controls,padId,cursor,mode,code}=env
+  const row=(action,text,i)=>btn(action,text,cls(i===cursor))
+  const close=btn('close',icon('close'),'square','Close')
+  let head='',content=''
+  if(kind==='online'){
+    head='Play online'
+    const room=net.code
+    content=`<p class="ping">Host estimate <b>${ping==null?'…':ping+' ms'}</b> · Lower is better</p>`
+    if(net.mode==='offline'){
+      content+=`<div class="netrow">${row('host','Host a room',0)} <span>or</span><input id="code" aria-label="Room code" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345" value="${esc(code)}">${row('connect','Join',1)}</div>
+        <p>Host on one device and share its five-digit code. Each guest controls one hero. Up to four heroes can play together.</p>`
+    }else {
+      content+=`<div class="roomcode">${esc(room||'·····')}</div><p>${net.connected?net.mode==='guest'?'Connected to host':'Guests connected · '+net.count:'Connecting…'}</p>
+        <div class="netrow">${row('copy','Copy invite link',0)}${row('close','Back to party',1)}${row('leave','Leave room',2)}</div>`
+    }
+    content+='<p class="fine">Estimate measures the trip to the game site. In a room, guests see the actual host ping. Keep the host window active.</p>'
+  }else if(kind==='controls'){
+    head='How to play'
+    const rows=[['Choose / ready','← → and J','Left stick, A / ×'],['Move / aim','WASD / mouse','Left / right stick'],['Melee / ranged','Right / left click','LT / RT · L2 / R2'],['Both attacks','Hold J','Hold A / ×'],['Jump / ability','Space / Shift','B / ○ · RB / R1'],['Take / drop','Tap / hold F','Tap / hold Y / △'],['Cycle weapons','Mouse wheel','D-pad ← → / ↑ ↓'],['Map / pause','Tab / Enter','View / Menu'],['Tabs / player','Q E / 1 2','LB RB / LT RT']]
+    content=`<div class="guide"><b>Action</b><b>Keyboard</b><b>Gamepad</b>${rows.map(r=>r.map(c=>'<span>'+c+'</span>').join('')).join('')}</div>
+    <p>Walk over a relic to preview it. Choose one per room for the team. Gather at the east gate to advance. A Vital Core or a boss clear revives ghosts.</p>
+    <p>On touch, drag on the left to move. Drag on the right to aim and attack. Tap a weapon to switch attack types.</p>`
+  }else if(kind==='touch'){
+    head='Touch settings'
+    content=`<div class="menulist">${row('auto','Auto-jump · '+(controls.autoJump?'On':'Off'),0)}${row('motion','Motion taps · '+(controls.motionEnabled?'On':'Off'),1)}${row('sense','Sensitivity · '+controls.sensitivity+' / 5',2)}</div><p>With motion on, bump a top corner of the phone for a shoulder button. Hold the phone still for a moment when enabling.</p>`
+  }else if(kind==='remap'){
+    head='Remap gamepad'
+    content=padId?`<p>${controls.remapping?'Press the new button on your controller…':'Choose an action and press its new button. The two bindings swap.'}</p>
+      <div class="bindings">${controls.bindings(padId).map((b,i)=>row('bind:'+i,labels[i]+key(padNames[b]),i)).join('')}${row('reset','Restore defaults',16)}</div>`:'<p>Press a button on a connected controller first.</p>'
+  }else if(kind==='end'){
+    head='End this run?'
+    content=`<p>Your manual save will stay available. Any progress since that save will be lost.</p><div class="netrow">${row('close','Keep playing',0)}${row('end','End run',1)}</div>`
+  }else if(kind==='install'){
+    head='Play full screen'
+    content='<p>Open the game in Safari on iPhone or in Chrome on Android. Choose Share or the browser menu, then Add to Home Screen. Launch Last Spark from the new icon.</p>'
+  }
+  return `<div class="shade"><div class="panel modal"><header><h2>${head}</h2>${close}</header>${content}</div></div>`
+}
+export function touchBar(){
+  const touch=(id,t)=>`<button data-touch="${id}" aria-label="${id}">${t}</button>`
+  return `<div class="leftpad">${touch('skill',icon('spines'))}${touch('take','Take')}${touch('jump',icon('jump'))}</div><div class="rightpad">
+  ${touch('dm','↔')}${touch('melee','Melee')}${touch('ranged','Fire')}${touch('dr','↕')}${touch('skill',icon('spines'))}</div>`
+}
