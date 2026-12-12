@@ -42,7 +42,7 @@ const say=(g,msg,t=2.2)=>{g.toast=msg;g.toastT=t};
 function fx(g,kind,o,color,r=.45,t=.3,extra={}) {
   g.fx.push({kind,x:o.x,y:o.y,color,r,t,duration:t,...extra});
 }
-const beam=(g,o,b,color=cyan,r=.09)=>fx(g,'beam',o,color,r,.19,{x2:b.x,y2:b.y});
+const beam=(g,o,b,color=cyan,r=.09,weapon=null)=>fx(g,'beam',o,color,r,.19,{x2:b.x,y2:b.y,weapon});
 const text=(g,o,value,color)=>fx(g,'text',o,color,.4,.82,{text:String(value)});
 
 // A compact blueprint is expanded into a persistent item at the moment it rolls.
@@ -646,11 +646,11 @@ function fire(g,p,w,dmg,m,a) {
       const e=(gust||storm||!i)?foes[i]:nearest(source,g.enemies,4.1,s=>active(s)&&!done.includes(s));
       if(!e)break;
       done.push(e);
-      if(!gust)beam(g,storm?{x:e.x-.5,y:e.y-4}:source,e,gold,.12);
+      if(!gust)beam(g,storm?{x:e.x-.5,y:e.y-4}:source,e,gold,.12,type);
       hit(g,e,dmg*(1+.15*rail),p.id,source,m,gust?20:1.4);
       source=e;
     }
-    if(!foes.length&&!gust)beam(g,p,point(p,a,range),gold,.04);
+    if(!foes.length&&!gust)beam(g,p,point(p,a,range),gold,.04,type);
     return;
   }
   const speed=({bow:13,blowgun:16,scatter:12,heavybow:18,wand:7.6,disc:11,javelin:12,boom:11,ember:9}[type]||14)*(1+.34*rail);

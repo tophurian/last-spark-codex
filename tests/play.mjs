@@ -29,6 +29,30 @@ try{
   await wait(p,"seats[0]?.hero==='guardian'&&seats[0]?.ready")
   await p.keyboard.press('Enter')
   await wait(p,"ui.page==='play'")
+  // Compare identical casts with and without the lightning in the same frame.
+  // The beam should be visible in the room while the hero's torso stays intact.
+  const arcs=await p.evaluate(()=>{
+    const {R,W,images}=inspectGame().live
+    const canvas=document.createElement('canvas')
+    canvas.width=1280;canvas.height=720
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    const sample=(x,y)=>ctx.getImageData(Math.round(x)-3,Math.round(y)-3,6,6).data
+    return Array.from({length:8},(_,i)=>{
+      const g=R.create(['adventurer'],9), hero=g.players[0]
+      Object.assign(hero,{x:12,y:6,inv:0})
+      Object.assign(R.current(hero,'ranged'),{type:'arc',mod:'Stunning'})
+      const ax=Math.cos(i*Math.PI/4),ay=Math.sin(i*Math.PI/4)
+      R.step(g,[{ranged:true,ax,ay}])
+      const [x,y]=W.screen(g,hero),u=x+ax*96,v=y+ay*84
+      W.draw(ctx,g,images)
+      const torso=sample(x,y),beam=sample(u,v)
+      g.fx=[]
+      W.draw(ctx,g,images)
+      const clean=sample(x,y),floor=sample(u,v)
+      return torso.every((c,j)=>c===clean[j])&&beam.some((c,j)=>c!==floor[j])
+    })
+  })
+  assert.deepEqual(arcs,Array(8).fill(true),'Stunning Arc Caster behind the hero in all eight directions')
   await p.mouse.move(1120,350)
   await p.mouse.down()
   await wait(p,'g.shots.length>0')

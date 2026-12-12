@@ -767,6 +767,8 @@ function medallion(c,x,y,color) {
   }
   c.restore();
 }
+// Keep the whole lightning chain behind sprites, even if the caster switches gear.
+const behindCast=v=>v.kind==='beam'&&v.weapon==='arc';
 function scene(c,g,art) {
   scenery(c,g,art);
   for(let i=0;i<g.tiles.length;i++) {
@@ -777,6 +779,7 @@ function scene(c,g,art) {
   for(const v of g.portals) portal(c,g,v);
   for(const v of g.warnings) ahead(c,g,v);
   for(const v of g.items) item(c,g,v,art);
+  for(const v of g.fx) if(behindCast(v)) effect(c,g,v);
   // Layering all terrain before the cast avoids a flat tile covering a
   // character on the far side of a ledge. Airborne actors are drawn last.
   const cast=[...g.enemies,...g.players].sort((a,b)=>
@@ -787,7 +790,7 @@ function scene(c,g,art) {
   }
   for(const v of g.swings) swing(c,g,art,v);
   for(const v of g.shots) shot(c,g,v,art);
-  for(const v of g.fx) effect(c,g,v);
+  for(const v of g.fx) if(!behindCast(v)) effect(c,g,v);
   motes(c,g);
 }
 
