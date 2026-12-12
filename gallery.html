@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#081326">
 <title>Last Spark · Art &amp; animation</title>
 <link rel="icon" href="spark.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?gallery=2">
 <style>
 :root{font-size:clamp(14px,1.26vw,17px);background:#060d21}
 body{width:100%;height:auto;overflow:auto;padding-bottom:5rem}
@@ -79,7 +79,7 @@ select('moves',['Idle','Walk','Jump','Slash','Thrust','Shoot','Cast','Hurt','Def
 select('directions',['↓','↙','←','↖','↑','↗','→','↘'],0,i=>dir=i)
 function update(){
   el('roster').innerHTML=heroes.map(([id,name])=>{
-    const anim=state==='Roll'&&id!=='armadillo'?'Idle':state
+    const anim=state==='Roll'?(id==='armadillo'?'Ball':'Idle'):state
     return card(sprite(id+(anim==='Walk'?'':'_'+anim.toLowerCase()),dir*100/7),name)
   }).join('')
 }

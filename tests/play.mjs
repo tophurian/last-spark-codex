@@ -113,5 +113,28 @@ try{
   await wait(mobile,"g.players[0].hero==='cactus'&&g.players[0].cd>0")
   await at(mobile,'pause').tap();await mobile.waitForSelector('.equipment')
   console.log('PASS landscape touch selection, ability and pause')
+  await mobile.close()
+  const gallery=await browser.newPage()
+  gallery.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
+  gallery.on('pageerror',e=>errors.push(e.message))
+  await gallery.goto(new URL('gallery.html',base).href)
+  const buttons=gallery.locator('#moves button')
+  assert.equal(await buttons.count(),10)
+  for(const b of await buttons.all()){
+    await b.click()
+    await gallery.evaluate(async()=>{
+      for(const el of document.querySelectorAll('#roster .sprite')){
+        const img=new Image()
+        img.src=getComputedStyle(el).backgroundImage.slice(5,-2)
+        await img.decode()
+      }
+    })
+  }
+  for(const [i,dir] of (await gallery.locator('#directions button').all()).entries()){
+    await dir.click()
+    const value=await gallery.locator('#roster .sprite').last().evaluate(el=>parseFloat(getComputedStyle(el).backgroundPositionY))
+    assert.ok(Math.abs(value-100*i/7)<.01)
+  }
+  console.log('PASS art gallery, 10 poses and 8 directions')
   assert.deepEqual(errors,[])
 }finally{await browser.close();server.close()}
