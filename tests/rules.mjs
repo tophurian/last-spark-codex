@@ -1,6 +1,6 @@
 // Headless integration tests. Exercise the same public entry points as the game.
 import assert from 'node:assert/strict';
-import { create, step, addPlayer, nearItem, current, equip, unequip, drop, weapons, guardians, powers, parts } from '../rules.js';
+import { create, step, addPlayer, nearItem, current, equip, unequip, drop, weapons, guardians, powers, parts, recentDps, weaponDps } from '../rules.js';
 
 const heroes=['adventurer','guardian','portal','cactus','armadillo'];
 function run(g,count,control={}) {
@@ -108,6 +108,45 @@ assert.equal(rolled.size,Object.keys(weapons).length);
 assert.equal(rolled.size,27);assert.equal(types.size,Object.keys(guardians).length);
 assert.equal(bosses.size,8);assert.equal(pieces.size,Object.keys(parts).length);
 assert.equal(relics.size,Object.keys(powers).length*3);
+
+function close(actual,expected) {
+  assert.ok(Math.abs(actual-expected)<1e-8,`Expected ${expected}, got ${actual}`);
+}
+
+// Two beams a second apart. The finishing blow only earns the remaining HP.
+{
+  const g=arena('guardian'),a=g.players[0],b=addPlayer(g,'guardian');
+  const e=dummy(g,5.5,a.y);
+  e.hp=2.5;
+  close(recentDps(g,a),0);
+  g.time=1-1/60;step(g,[{skill:true},{}]);
+  g.time=2-1/60;step(g,[{},{skill:true}]);
+  close(recentDps(g,a),2/5);
+  close(recentDps(g,b),.5/5);
+  const copy=JSON.parse(JSON.stringify(g));
+  copy.time=5.999;close(recentDps(copy,copy.players[0]),2/5);
+  copy.time=6;close(recentDps(copy,copy.players[0]),0);
+  close(recentDps(copy,copy.players[1]),.5/5);
+  copy.time=7;close(recentDps(copy,copy.players[1]),0);
+}
+
+// Nominal throughput counts each direct pellet once, regardless of targets.
+{
+  const g=arena(),p=g.players[0],sword=current(p,'melee');
+  close(weaponDps(g,p,sword),sword.dmg/sword.delay);
+  g.team.might=.3;g.team.coil=.16;
+  const rate=w=>w.dmg*1.3*1.16/w.delay;
+  const bow={...rolled.get('scatter'),mod:'Twin'};
+  close(weaponDps(g,p,bow),rate(bow)*(5+.48));
+  for(const [slot,key] of ['split','rail','core_fire'].entries()){
+    const piece={...pieces.get(key),uid:++g.uid};
+    p.bag.push(piece);assert.ok(equip(p,piece.uid,slot));
+  }
+  close(weaponDps(g,p,bow),rate(bow)*(5+3*.48));
+  close(weaponDps(g,p,sword),rate(sword));
+  const arc={...rolled.get('arc'),mod:'Forked'};
+  close(weaponDps(g,p,arc),rate(arc)*(1+2*.48)*1.15);
+}
 
 // A complete firing cycle with each rolled weapon. Array IDs stand in for
 // individual equipment slots even when multiple weapons have the same name.

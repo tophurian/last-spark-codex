@@ -1,9 +1,9 @@
 {
-  "id": "9e31ccb",
-  "note": "Chain Whip and melee animations",
-  "rules": "0afaa629da55",
+  "id": "0c4a546",
+  "note": "Live DPS and weapon comparisons",
+  "rules": "7569daf8d6bc",
   "world": "a26f9192af9b",
-  "menus": "615e7e7ca6ea",
+  "menus": "d53c983f0f67",
   "sprites": {
     "aug_coil": "2226a8959735",
     "aug_core_acid": "c8c3fa7c38b0",

@@ -39,30 +39,54 @@ function buffs(g){
     return `<span title="${label}">${pic('pow_'+k)}<b>${label}</b> +${k==='ward'?v.toFixed(2).replace(/\.?0+$/,''):k==='aegis'?v.toFixed(1)+'s':Math.round(v*100)+'%'}</span>`
   }).join('')
 }
-function stats(g,over=false){
+const dps=n=>n.toFixed(2)
+function stats(g){
   const best=Math.max(...g.players.map(p=>p.stats.dealt))
-  return `<div class="summary"><div>Dungeon <b>${+g.dungeon}</b></div><div>Rooms cleared <b>${Math.max(0,+g.combat-(g.cleared?0:1))}</b></div><div>Time <b>${timeText(g.time)}</b></div><div>Bosses <b>${+g.clears}</b></div></div>
-    <div class="scores">${g.players.map((p,j)=>`<div style="--p:${colors[j]}">${portrait(heroFor(p.hero)[0])}<strong>${pill(j)} ${heroFor(p.hero)[1]}</strong><p>${p.ghost?'Downed by '+esc(p.killedBy):p.inactive?'Disconnected':+p.hp+' / '+(+p.maxHp)+' HP'}</p><div>Kills <b>${+p.stats.kills}</b></div><div>Damage <b>${Math.round(p.stats.dealt)}</b></div><div>Taken <b>${+p.stats.taken}</b></div>${p.stats.dealt===best&&best>0?'<small>Hard hitter</small>':''}</div>`).join('')}</div>
+  return `<div class="summary" style="margin:.3rem 0 .6rem"><div>Dungeon <b>${+g.dungeon}</b></div><div>Rooms cleared <b>${Math.max(0,+g.combat-(g.cleared?0:1))}</b></div><div>Time <b>${timeText(g.time)}</b></div><div>Bosses <b>${+g.clears}</b></div></div>
+    <div class="scores">${g.players.map((p,j)=>`<div style="--p:${colors[j]}">${portrait(heroFor(p.hero)[0])}<strong>${pill(j)} ${heroFor(p.hero)[1]}</strong><p>${p.ghost?'Downed by '+esc(p.killedBy):p.inactive?'Disconnected':+p.hp+' / '+(+p.maxHp)+' HP'}</p>
+      <div>Run DPS <b style="color:var(--gold)">${dps(g.time>0?p.stats.dealt/g.time:0)}</b></div>
+      <div>Peak DPS <b>${dps(+p.stats.peakDps||0)}</b></div>
+      <div>Damage <b>${+p.stats.dealt}</b></div><div>Kills <b>${+p.stats.kills}</b></div><div>Taken <b>${+p.stats.taken}</b></div>${p.stats.dealt===best&&best>0?'<small>Hard hitter</small>':''}</div>`).join('')}</div>
+    <p style="font-size:.92rem;color:var(--sub);margin:-.8rem 0 .6rem">Damage per second &nbsp; · &nbsp; Live uses the last 5 seconds &nbsp; · &nbsp; Peak uses your best 5 seconds &nbsp; · &nbsp; Run includes all play time</p>
     <h3>Team boosts · ${g.powers.length} collected</h3><div class="boosts">${buffs(g)||'Collect a power-up to boost the whole party.'}</div>`
 }
-function equipment(p,ui){
+function inspectItem(g,p,w,R,compact=false){
+  if(w.kind!=='melee'&&w.kind!=='ranged')return esc(w.desc)
+  const estimate=R.weaponDps(g,p,w),active=R.current(p,w.kind)
+  let comparison=''
+  if(active&&active.uid!==w.uid){
+    const diff=Number((estimate-R.weaponDps(g,p,active)).toFixed(2))
+    const tone=diff>0?'var(--mint)':diff<0?'#ff92a0':'var(--sub)'
+    comparison=` <span style="color:${tone}">${diff?(diff>0?'+':'')+dps(diff)+' vs active':'Same as active'}</span>`
+  }
+  const metric=`<strong style="color:var(--gold)">Est. DPS ${dps(estimate)}</strong>${comparison}`
+  const effect=esc(R.weapons[w.type]?.[4]||w.desc)
+  if(compact)return `${metric} · ${effect}`
+  return `${effect}<br>${metric}<br>Base ${+w.dmg} dmg / ${+w.delay}s`
+}
+function equipment(g,p,ui,R){
   const {bag,slot,pick,side}=ui, selected=p.bag[bag], item=p.bag.find(i=>i.uid===pick)||(!side?selected:p.bag.find(i=>i.uid===p[groups[Math.floor(slot/3)]]?.[slot%3]))
+  const slotInfo=kind=>{
+    if(kind==='part')return 'Stack parts'
+    const w=R.current(p,kind)
+    return (kind==='melee'?'← →':'↑ ↓')+(w?` · Est. DPS ${dps(R.weaponDps(g,p,w))}`:'')
+  }
   return `<div class="equipment">
     <section><h3>Backpack <small>${p.bag.length} items</small></h3>
-    <div class="inspect">${item?`${itemIcon(item)}<div><b>${esc(item.name)}</b><p>${esc(item.desc)}</p></div>`:'Choose gear to inspect it.'}</div>
+    <div class="inspect">${item?`${itemIcon(item)}<div><b>${esc(item.name)}</b><p>${inspectItem(g,p,item,R)}</p></div>`:'Choose gear to inspect it.'}</div>
     <div class="inventory">${Array.from({length:Math.max(24,Math.ceil(p.bag.length/8)*8)},(_,i)=>{
       const w=p.bag[i]
       return !w?'<i></i>':btn('bag:'+i,itemIcon(w)+(p[w.kind]?.includes(w.uid)?'<span>◆</span>':''),'slot'+cls(pick===w.uid||(!side&&bag===i)),esc(w.name))
     }).join('')}</div></section>
-    <section class="slots">${groups.map((kind,j)=>`<h3>${['Melee','Ranged','Workbench'][j]} <small>${['← →','↑ ↓','Stack parts'][j]}</small></h3><div>${p[kind].map((uid,k)=>{
+    <section class="slots">${groups.map((kind,j)=>`<h3>${['Melee','Ranged','Workbench'][j]} <small>${slotInfo(kind)}</small></h3><div>${p[kind].map((uid,k)=>{
       const w=p.bag.find(o=>o.uid===uid), active=kind!=='part'&&w&&k===(kind==='melee'?p.mi:p.ri)
       return btn('slot:'+(j*3+k),w?itemIcon(w)+(active?'<span>◆</span>':''):'+', 'slot'+cls(side&&slot===j*3+k)+(pick&&kind!==item?.kind?' dim':''), w?esc(w.name):'Empty slot')
     }).join('')}</div>`).join('')}</section>
   </div>`
 }
-export function paused({g,ui,mode,sound}){
+export function paused({g,ui,mode,sound,R}){
   const pad=mode==='pad', p=g.players[num(ui.player,g.players.length)], panel=num(ui.tab,3)
-  const page=panel===0?equipment(p,ui):panel===1?stats(g):`<div class="menulist">${menuRows.map((s,i)=>btn('menu:'+i,s+(i===5?(sound?' · On':' · Off'):'')+icon('right'),cls(ui.row===i)+(i===6?' warning':''))).join('')}</div>`
+  const page=panel===0?equipment(g,p,ui,R):panel===1?stats(g):`<div class="menulist">${menuRows.map((s,i)=>btn('menu:'+i,s+(i===5?(sound?' · On':' · Off'):'')+icon('right'),cls(ui.row===i)+(i===6?' warning':''))).join('')}</div>`
   return `<div class="shade"><div class="panel paused"><header>
      <div class="tabs">${tabs.map((s,j)=>btn('tab:'+j,s,cls(j===panel))).join('')}</div>${btn('unpause',icon('close'),'square','Resume play')}</header>
      <div class="bar"><span>Paused · ${esc(g.title)}</span>${panel===0?g.players.map((q,j)=>btn('player:'+j,pill(j)+heroFor(q.hero)[1],cls(p===q))).join(''):''}</div>
@@ -71,7 +95,7 @@ export function paused({g,ui,mode,sound}){
    </div></div>`
 }
 export function recap({g}){
-  return `<div class="shade"><div class="panel recap"><h2>Run complete</h2>${stats(g,true)}<div class="actions">${btn('again','Play again','cta primary')}${btn('home','Choose heroes','cta secondary')}</div></div></div>`
+  return `<div class="shade"><div class="panel recap"><h2>Run complete</h2>${stats(g)}<div class="actions">${btn('again','Play again','cta primary')}${btn('home','Choose heroes','cta secondary')}</div></div></div>`
 }
 export function hud({g,ui,R,mode,net}){
   const map=ui.page==='map', party=g.players.filter(p=>!p.inactive), pad=mode==='pad', mobile=mode==='touch'
@@ -80,9 +104,12 @@ export function hud({g,ui,R,mode,net}){
   const hint=map?'Higher tiles are brighter. Use ramps or jump to climb.':g.toastT>0?esc(g.toast):g.cleared?(g.items.some(i=>i.kind==='power')?'Choose one team boost or head east →':'Gather at the east gate →')+(party.length>1?'  '+Number(g.atExit)+'/'+party.length:''):party.some(p=>p.ghost)?'Look for a Vital Core to revive your ally.':'Defeat the Guardians'
   const bars=party.map(p=>{
     const h=heroFor(p.hero),j=num(p.id,4)
-    return `<div class="health" style="--p:${colors[j]}">${portrait(h[0])}<div><div>${pill(j)} <b>${p.ghost?'Ghost':+p.hp+' / '+Number(p.maxHp)}</b></div><div class="hp"><i style="width:${100*p.hp/p.maxHp}%"></i></div><div class="recharge">${h[2]} · ${p.ball>0?Number(p.ball).toFixed(1)+'s':p.cd>0?Number(p.cd).toFixed(1)+'s':'Ready'}</div></div><div class="held">${['melee','ranged'].map(k=>`<span class="${p.last===k?'lit':''}">${itemIcon(R.current(p,k))}</span>`).join('')}</div></div>`
+    const rate=R.recentDps(g,p)
+    const meter=`<div style="display:grid;justify-items:center;flex:none;width:3.65rem;margin:-.26rem 0">${portrait(h[0])}
+      <strong class="dps" title="Damage per second over the last 5 seconds" style="font-size:.78rem;line-height:1.1;white-space:nowrap;color:${rate?'var(--gold)':'var(--sub)'}">${rate.toFixed(rate<100?1:0)} DPS</strong></div>`
+    return `<div class="health" style="--p:${colors[j]}">${meter}<div><div>${pill(j)} <b>${p.ghost?'Ghost':+p.hp+' / '+Number(p.maxHp)}</b></div><div class="hp"><i style="width:${100*p.hp/p.maxHp}%"></i></div><div class="recharge">${h[2]} · ${p.ball>0?Number(p.ball).toFixed(1)+'s':p.cd>0?Number(p.cd).toFixed(1)+'s':'Ready'}</div></div><div class="held">${['melee','ranged'].map(k=>`<span class="${p.last===k?'lit':''}">${itemIcon(R.current(p,k))}</span>`).join('')}</div></div>`
   }).join('')
-  const tooltip=tips.map(([p,o])=>`<div class="tip">${pill(num(p.id,4))}${itemIcon(o)}<div><b>${esc(o.name)}${o.kind==='power'?' · Team':''}</b> ${esc(o.desc)}</div>${key(pad?'Y / △':mobile?'Take':'F')}</div>`).join('')
+  const tooltip=tips.map(([p,o])=>`<div class="tip">${pill(num(p.id,4))}${itemIcon(o)}<div><b>${esc(o.name)}${o.kind==='power'?' · Team':''}</b> ${inspectItem(g,p,o,R,true)}</div>${key(pad?'Y / △':mobile?'Take':'F')}</div>`).join('')
   return `<div class="top"><div class="room"><small>Dungeon ${+g.dungeon} · ${+g.room}/${+g.total}</small><strong>${map?'Relief map':esc(g.title)}</strong><small>${net.mode==='host'?'Room '+esc(net.code):net.mode==='guest'?(net.ping??'…')+' ms':timeText(g.time)}</small></div>${bars}
     <div class="gamebtns">${btn('map',icon('map'),'square'+cls(map),'Map')}${btn(map?'map':'pause',icon(map?'close':'pause'),'square',map?'Close map':'Pause')}</div></div>
     <div class="bottom ${tips.length>1?'many':''}">${!map&&tooltip?tooltip:!map&&boss?`<div class="boss">${esc(boss.name||'Guardian')}<meter min="0" max="${+boss.maxHp}" value="${+boss.hp}"></meter>${Math.ceil(boss.hp)}</div>`:`<b>${hint}</b>${map?'':`<div class="boosts">${buffs(g)}</div>`}`}</div>`

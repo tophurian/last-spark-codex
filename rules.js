@@ -485,6 +485,24 @@ function hurt(g,p,amount,cause,o=null,element=null) {
     sound(g,'death');say(g,'P'+(p.id+1)+' fell to '+cause+'  •  Find a Vital Core',3.5);
   }
 }
+// Keep a short history on the simulation clock. Pauses, saves and guests
+// all see the same five seconds, even when several hits land in one frame.
+const DPS_WINDOW=5;
+export function recentDps(g,p) {
+  let sum=0;
+  for(const [time,damage] of p.stats.recent||[]){
+    if(time>g.time-DPS_WINDOW)sum+=damage;
+  }
+  return sum/DPS_WINDOW;
+}
+function recordDamage(g,p,net) {
+  const stats=p.stats;
+  stats.dealt=scale(stats.dealt+net);
+  const recent=stats.recent??=[],last=recent.at(-1);
+  if(last?.[0]===g.time)last[1]=scale(last[1]+net);
+  else recent.push([g.time,net]);
+  stats.peakDps=max(stats.peakDps||0,recentDps(g,p));
+}
 function hit(g,e,damage,owner,source,mods={},push=0) {
   if(!active(e)||damage<=0)return;
   const a=angle(e,source);
@@ -496,7 +514,7 @@ function hit(g,e,damage,owner,source,mods={},push=0) {
   e.hp=scale(e.hp-net);
   if(owner>=0){
     const p=g.players[owner];
-    p.stats.dealt=scale(p.stats.dealt+net);
+    recordDamage(g,p,net);
     if(e.hp<=0)p.stats.kills++;
   }
   if(push&&!e.boss){
@@ -627,6 +645,7 @@ function fork(g,s,owner) {
     g.shots.push({...s,type:'ray',vx:cos(a)*14,vy:sin(a)*14,r:.1,dmg:s.dmg*.68,t:.57,hit:[owner],bounce:0});
   }
 }
+const spellRail=(type,rail)=>['arc','storm','gust'].includes(type)?1+.15*(rail||0):1;
 function fire(g,p,w,dmg,m,a) {
   const type=w.type, wide=w.mod==='Wide'?1.4:1;
   const rail=m.rail||0;
@@ -647,7 +666,7 @@ function fire(g,p,w,dmg,m,a) {
       if(!e)break;
       done.push(e);
       if(!gust)beam(g,storm?{x:e.x-.5,y:e.y-4}:source,e,gold,.12,type);
-      hit(g,e,dmg*(1+.15*rail),p.id,source,m,gust?20:1.4);
+      hit(g,e,dmg*spellRail(type,rail),p.id,source,m,gust?20:1.4);
       source=e;
     }
     if(!foes.length&&!gust)beam(g,p,point(p,a,range),gold,.04,type);
@@ -674,15 +693,25 @@ function fire(g,p,w,dmg,m,a) {
   }
   g.shots.push(s);
 }
-function attack(g,p,kind) {
-  const w=current(p,kind);
-  if(!w||p[kind+'T']>0)return;
-  p[kind+'T']=w.delay/(1+g.team.coil);p.last=kind;
-  const damage=w.dmg*(1+g.team.might),m=modsFor(p,w);
-  if(kind==='melee'){swing(g,p,w,damage,m);return}
+// Previews and attacks use the same volley, damage and cooldown math.
+function strike(g,p,w) {
+  const delay=w.delay/(1+g.team.coil),damage=w.dmg*(1+g.team.might),m=modsFor(p,w);
+  if(w.kind==='melee')return {delay,m,count:1,perShot:damage};
   const base=({scatter:5,froststaff:3,stars:3}[w.type]||1);
   const count=base+(w.mod==='Triple'?2:w.mod==='Twin'?1:0)+(m.split||0)*2;
   const perShot=damage*(.48+.52*base/count);
+  return {delay,m,count,perShot};
+}
+export function weaponDps(g,p,w) {
+  const {delay,m,count,perShot}=strike(g,p,w);
+  return perShot*spellRail(w.type,m.rail)*count/delay;
+}
+function attack(g,p,kind) {
+  const w=current(p,kind);
+  if(!w||p[kind+'T']>0)return;
+  const {delay,m,count,perShot}=strike(g,p,w);
+  p[kind+'T']=delay;p.last=kind;
+  if(kind==='melee'){swing(g,p,w,perShot,m);return}
   const spread=min(.21,1.5/count);
   const a=p.a+(w.type==='repeater'?(random(g)-.5)*.145:0);
   for(let j=0;j<count;j++)fire(g,p,w,perShot,m,a+(j-(count-1)*.5)*spread);
@@ -1091,7 +1120,11 @@ function frame(g,inputs,dt) {
   g.fx=g.fx.filter(q=>limit(q,'t',dt)>0);
   g.warnings=g.warnings.filter(q=>limit(q,'t',dt)>0);
   floorTick(g);
-  for(const p of g.players)if(!p.inactive)heroTick(g,p,inputs[p.id]||{},dt);
+  for(const p of g.players){
+    const recent=p.stats.recent;
+    while(recent?.length&&recent[0][0]<=g.time-DPS_WINDOW)recent.shift();
+    if(!p.inactive)heroTick(g,p,inputs[p.id]||{},dt);
+  }
   blades(g,dt);
   const routes=[];
   for(const e of g.enemies)enemyTick(g,e,dt,routes);

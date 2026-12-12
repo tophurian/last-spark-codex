@@ -67,6 +67,14 @@ try{
   await wait(p,"seats[0]?.hero==='guardian'&&seats[0]?.ready")
   await p.keyboard.press('Enter')
   await wait(p,"ui.page==='play'")
+  assert.equal(await p.locator('.health .dps').innerText(),'0.0 DPS')
+  await p.evaluate(()=>{
+    const {g,live:{R}}=inspectGame(),hero=g.players[0]
+    g.items.push({...R.current(hero,'melee'),uid:++g.uid,dmg:2,delay:.5,x:hero.x,y:hero.y,owner:-1})
+  })
+  await p.getByText('Est. DPS 4.00',{exact:true}).waitFor()
+  assert.match(await p.locator('.tip').innerText(),/\+1\.34 vs active/)
+  await p.evaluate(()=>inspectGame().g.items.pop())
   // Compare identical casts with and without the lightning in the same frame.
   // The beam should be visible in the room while the hero's torso stays intact.
   const arcs=await p.evaluate(()=>{
@@ -116,6 +124,8 @@ try{
   await p.keyboard.up('d')
   await p.keyboard.press('Enter')
   await p.waitForSelector('.equipment')
+  assert.match(await p.locator('.inspect').innerText(),/Est\. DPS \d+\.\d\d/)
+  assert.equal(await p.locator('.slots h3').filter({hasText:'Est. DPS'}).count(),2)
   await at(p,'bag:1').click()
   await at(p,'slot:4').click()
   await wait(p,'g.players[0].ri===1')
@@ -159,12 +169,20 @@ try{
   await wait(c,"seats.length===4&&ui.page==='lobby'&&seats.every(s=>s.ready)")
   await tap(1,9)
   await wait(c,'g?.players.length===4')
+  await c.evaluate(()=>{
+    const {g}=inspectGame()
+    g.players[1].stats.recent=[[g.time,10]]
+  })
+  await c.locator('.dps').nth(1).filter({hasText:'2.0 DPS'}).waitFor({timeout:3000})
+  assert.equal(await c.locator('.dps').count(),4)
   await c.evaluate(()=>{pads[0].axes[0]=1;pads[1].buttons[7].pressed=true;pads[2]=null})
   await wait(c,'g.players[0].x>2&&g.players[1].rangedT>0&&g.players[2].inactive')
   await tap(4,0)
   await wait(c,"!g.players[2].inactive&&seats[2].device==='pad4'")
   await tap(1,9);await c.waitForSelector('.equipment')
   await tap(1,5);await c.waitForSelector('.scores')
+  assert.equal(await c.locator('.scores').getByText('Peak DPS',{exact:false}).count(),4)
+  assert.equal(await c.locator('.scores').getByText('Run DPS',{exact:false}).count(),4)
   await tap(1,5);await c.waitForSelector('.menulist')
   console.log('PASS four gamepads, fifth seat limit, explicit start, simultaneous movement and ranged attacks, disconnect, drop-in and tabs')
   await c.close()

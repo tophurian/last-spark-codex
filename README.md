@@ -31,6 +31,12 @@ Run through the ruins, approach either relic to preview it and take one for the 
 
 **Save** is in Pause → Menu. It records the room, enemies, hazards, drops, inventory, cooldowns and party state in the host browser. Select Resume in the lobby to use that checkpoint. A fresh run leaves the manual checkpoint intact until you save again. Every two boss victories unlock a starting boost, up to five.
 
+## Damage per second
+
+The number on your health panel shows the damage you dealt in the last five seconds divided by five. It counts enemy health lost to your weapons, abilities and ongoing effects. Overkill and environmental damage earn no credit. **Pause → Stats** and the final results show your best five-second average and your total damage divided by the run clock. Pausing freezes the clock.
+
+**Est. DPS** on dropped weapons and in Equipment compares direct damage at the weapon's listed attack rate, including your team's boosts and equipped parts. The difference is relative to your active weapon of the same kind. The estimate assumes every shot lands once. Actual damage can vary with missed shots, shields, splash damage, chained hits and ongoing effects.
+
 ## Compare builds
 
 Try the same hero, group size and controls in each edition. In this edition, [a fixed seed](https://tophurian.github.io/last-spark-codex/?seed=713) makes the initial layout repeatable. Loot and subsequent encounters can change as you play. The two editions use different generators. Save data and room codes are local to each edition.
