@@ -1,4 +1,5 @@
-import {icon,heroes,heroFor,colors,key,button as btn,itemIcon,pic,portrait,title,esc,timeText} from './art.js'
+import {icon,heroes,heroFor,colors,key,button as btn,itemIcon,pic,portrait,title,esc,timeText} from './art.js?v=thumbs1'
+export {useSprites} from './art.js?v=thumbs1'
 const pill=(n,lock=false)=>`<b class="pill" style="--p:${colors[n]}">P${n+1}${lock?icon('check'):''}</b>`
 const cls=b=>b?' selected':''
 export const tabs=['Equipment','Stats','Menu']

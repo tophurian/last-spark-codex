@@ -1,9 +1,9 @@
 {
-  "id": "aa60b36",
-  "note": "Random encounters restored",
+  "id": "306ae10",
+  "note": "Frost Staff thumbnail fixed",
   "rules": "42dac19edbc9",
-  "world": "8f2d53c04a5d",
-  "menus": "5f1bb2c34b80",
+  "world": "2fae42a1ae96",
+  "menus": "556c00a6bada",
   "sprites": {
     "aug_coil": "2226a8959735",
     "aug_core_acid": "c8c3fa7c38b0",

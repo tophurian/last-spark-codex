@@ -45,8 +45,16 @@ export const heroes=[
 export const portrait=(hero,action='idle')=>`<span class="sprite" style="background-image:url('sprites/sheet_${hero}_${action}.png')"></span>`
 export const colors=['#66f4c0','#ffae60','#9baeff','#ff8da6']
 export const heroFor=id=>heroes.find(h=>h[0]===id)||heroes[0]
-export const pic=(stem,label='')=>`<img class="pix" alt="${esc(label)}" title="${esc(label)}" src="sprites/${/^[a-z0-9_]+$/i.test(stem)?stem:"missing"}.png">`
-export const itemIcon=o=>o?pic((o.kind==='part'?'aug_':o.kind==='power'?'pow_':'wpn_')+o.type):''
+// Use exactly the URL decoded for the canvas. A second, unversioned
+// request can fail independently or keep a stale thumbnail after a deploy.
+let sprites
+export function useSprites(images){sprites=images}
+export function pic(stem,label='',hash=''){
+  const key=/^[a-z0-9_]+$/i.test(stem)?stem:'missing'
+  const src=sprites?.[key]?.src||'sprites/'+key+'.png'+(hash?'?v='+hash:'')
+  return `<img class="pix" alt="${esc(label)}" title="${esc(label)}" src="${esc(src)}">`
+}
+export const itemIcon=o=>o?pic((o.kind==='part'?'aug_':o.kind==='power'?'pow_':'wpn_')+o.type,o.name):''
 export const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 export const timeText=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 export const key=k=>`<kbd>${k}</kbd>`

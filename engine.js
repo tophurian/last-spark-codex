@@ -59,6 +59,7 @@ async function build(info,old){
 // A bad download, module or drawing rule should never replace a working run.
 export async function boot(getRun,notice){
   const live={...await build(await files())}
+  live.U.useSprites?.(live.images)
   let previous,failed,polling=false,pending
   const poll=async()=>{
     if(polling||document.hidden)return

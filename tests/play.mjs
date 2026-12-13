@@ -68,6 +68,35 @@ try{
   await p.keyboard.press('Enter')
   await wait(p,"ui.page==='play'")
   assert.equal(await p.locator('.health .dps').innerText(),'0.0 DPS')
+  // Block the stale URL. The HUD and inventory must still use the same
+  // already-loaded sprite as the weapon held by the player.
+  let staleRequests=0
+  await p.route('**/sprites/wpn_froststaff.png',r=>{staleRequests++;return r.abort()})
+  await p.evaluate(()=>{
+    const {g,live:{R}}=inspectGame(),w=R.current(g.players[0],'ranged')
+    window.starter=structuredClone(w)
+    Object.assign(w,{type:'froststaff',name:'Frost Staff II'})
+  })
+  const checkStaff=async selector=>{
+    const img=p.locator(selector+' img[alt="Frost Staff II"]').first()
+    await img.waitFor()
+    assert.ok(await img.evaluate(async node=>{
+      await node.decode()
+      return node.naturalWidth>0&&node.src===inspectGame().live.images.wpn_froststaff.src
+    }))
+  }
+  await checkStaff('.held')
+  await p.keyboard.press('Enter')
+  await checkStaff('.inventory')
+  await checkStaff('.slots')
+  assert.equal(staleRequests,0)
+  await p.evaluate(()=>{
+    const {g,live:{R}}=inspectGame()
+    Object.assign(R.current(g.players[0],'ranged'),window.starter)
+  })
+  await p.keyboard.press('Enter')
+  await wait(p,"ui.page==='play'")
+  console.log('PASS Frost Staff preview with unversioned asset blocked')
   await p.evaluate(()=>{
     const {g,live:{R}}=inspectGame(),hero=g.players[0]
     g.items.push({...R.current(hero,'melee'),uid:++g.uid,dmg:2,delay:.5,x:hero.x,y:hero.y,owner:-1})

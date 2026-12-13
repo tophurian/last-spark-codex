@@ -95,7 +95,7 @@ summary{cursor:pointer;font:bold 1rem Pixel;color:var(--mint)}
 <p><a href="terrace.png">See the full terrace illustration →</a></p>
 </article>
 <script type="module">
-import {heroes,pic} from './art.js'
+import {heroes,pic} from './art.js?v=thumbs1'
 const build=await (await fetch('version.json',{cache:'no-store'})).json()
 const {weapons,powers,parts,guardians,bosses}=await import('./rules.js?v='+build.rules)
 const el=id=>document.getElementById(id)
@@ -130,7 +130,7 @@ update()
 el('monsters').innerHTML=Object.entries(guardians).map(([id,[name]])=>card(sprite('enemy_'+id),name)).join('')+
   Object.entries(bosses).map(([id,name])=>card(sprite(id),name)).join('')
 for(const [id,collection,prefix] of [['arms',weapons,'wpn_'],['relics',powers,'pow_'],['parts',parts,'aug_']]){
-  el(id).innerHTML=Object.entries(collection).map(([id,[name]])=>card(pic(prefix+id),name)).join('')
+  el(id).innerHTML=Object.entries(collection).map(([id,[name]])=>card(pic(prefix+id,name,build.sprites[prefix+id]),name)).join('')
 }
 el('tiles').innerHTML=['Floor','Raised','Pillar','Stream','Vent','Hot'].map(n=>card(pic('tile_'+n.toLowerCase()),n)).join('')
 

@@ -1,3 +1,4 @@
+import {useSprites} from './art.js?v=thumbs1';
 // The ruins. Coordinates are in tiles everywhere except at the paint boundary.
 // Cache only static masonry: hazards, actors and all telegraphs are drawn live.
 const TAU = Math.PI * 2, W = 48, H = 42, X = 64, Y = 143, Z = 11;
@@ -1327,6 +1328,8 @@ function mapView(c,g) {
   poly(c,[cx-5,cy,cx,cy-4,cx+5,cy,cx,cy+4],GOLD);
 }
 export function draw(ctx,g,images,map=false) {
+  // Also register the decoded sheets for games already running an older shell.
+  useSprites(images);
   ctx.save();
   try {
     ctx.imageSmoothingEnabled=false;
