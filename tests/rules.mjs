@@ -86,7 +86,7 @@ function checkLayout(g) {
 const rolled=new Map(),types=new Set(),bosses=new Set(),relics=new Set(),pieces=new Map();
 for(let seed=0;seed<28;seed++){
   const g=create(heroes.slice(0,4),seed);
-  for(let j=0;j<10;j++){
+  for(let j=0;j<32;j++){
     checkLayout(g);
     const choices=g.items.filter(i=>i.kind==='power');
     assert.equal(choices.length,2);assert.notEqual(choices[0].type,choices[1].type);
@@ -226,4 +226,4 @@ for(const item of rolled.values()){
   const vital=g.items.find(w=>w.type==='vital');assert.ok(vital);
   grab(g,ally,vital);assert.ok(!p.ghost&&p.hp>0);
 }
-console.log('Rules passed • deterministic saves, 280 rooms, 5 heroes, 27 weapons, 24 relic rolls, 7 parts, 10 enemies and 8 boss combinations.');
+console.log('Rules passed • deterministic saves, 896 rooms, 5 heroes, 27 weapons, 24 relic rolls, 7 parts, 12 enemies and 8 boss combinations.');

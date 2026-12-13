@@ -611,6 +611,49 @@ function hero(c,g,art,p) {
   }
   c.restore();
 }
+function hasteMark(c,x,y) {
+  for(const h of [y,y-4]) {
+    poly(c,[x-5,h+2,x,h-2,x+5,h+2,x+5,h+5,x,h+1,x-5,h+5],GOLD,'#33202a');
+  }
+}
+// Support effects belong below the cast, so they never hide a hero, a
+// telegraphed strike or an enemy's health. Only linked units need a lookup.
+function support(c,g,e) {
+  if(e.hp<=0||e.hidden||e.stun>0)return;
+  const cast=e.cast;
+  if(cast?.action==='rally') {
+    const [x,y]=ground(g,e.x,e.y);
+    const progress=sat(1-(cast.t||0)/(cast.duration||1));
+    const radius=.75+progress*((cast.radius||2.5)-.75);
+    oval(c,x,y,W*radius,H*radius,'#ffc4580c','#ffc458a3',2);
+    for(const s of [-1,1]) hasteMark(c,x+s*W*radius,y);
+    return;
+  }
+  const healing=cast?.action==='repair';
+  if(!healing&&!(e.type==='shield'&&e.buddy))return;
+  const id=healing?cast.target:e.buddy;
+  const ally=g.enemies.find(v=>v.id===id);
+  if(!ally||ally.hp<=0||ally.hidden)return;
+  if(!healing&&(ally.type!=='sniper'||(e.x-ally.x)**2+(e.y-ally.y)**2>3.5**2))return;
+  const [x,y]=screen(g,e), [u,v]=screen(g,ally);
+  if(!healing) {
+    line(c,x,y,u,v,'#238bec44',4);
+    line(c,x,y,u,v,'#91ddffb0',1.5);
+    return;
+  }
+  line(c,x,y,u,v,'#40ea9959',5);
+  c.save();
+  c.setLineDash([7,7]);c.lineDashOffset=-g.time*31;
+  line(c,x,y,u,v,'#87ffb6',2);
+  c.restore();
+  let a=round((u+x)/2), b=round((y+v)/2);
+  if((u-x)**2+(v-y)**2<3600) {
+    if(Math.abs(u-x)>Math.abs(v-y)) b+=29;
+    else a+=31;
+  }
+  box(c,a-3,b-7,7,15,'#082922');box(c,a-7,b-3,15,7,'#082922');
+  box(c,a-1,b-5,3,11,'#87ffb6');box(c,a-5,b-1,11,3,'#87ffb6');
+}
 function robot(c,g,art,e) {
   if (e.hp<=0||e.hidden) return;
   const [x,y]=screen(g,e),[gx,gy]=ground(g,e.x,e.y);
@@ -656,6 +699,11 @@ function robot(c,g,art,e) {
   box(c,x-barW/2,barY,barW,4,'#553141');
   box(c,x-barW/2,barY,barW*sat(e.hp/e.maxHp),4,tone);
   if(e.maxHp<11)for(let n=1;n<e.maxHp;n++) box(c,x-barW/2+barW*n/e.maxHp,barY,1,4,'#431b2e8f');
+  if(e.elite) {
+    box(c,x-barW/2-1,barY-2,barW+2,1,GOLD);
+    for(const s of [-1,1])box(c,x+s*(barW/2+1)-1,barY-2,2,7,GOLD);
+  }
+  if(e.rally>0) hasteMark(c,x-barW/2-10,barY+3);
   if(e.trait||e.hybrid) {
     const m=x+barW/2+8, n=barY+2;
     poly(c,[m-7,n,m,n-8,m+7,n,m,n+8],'#101421');
@@ -887,6 +935,7 @@ function scene(c,g,art) {
   gate(c,g,art);
   if(g.cleared)for(const it of g.items) if(it.kind==='power') medallion(c,...ground(g,it.x,it.y),GOLD);
   for(const v of g.portals) portal(c,g,v);
+  for(const e of g.enemies) if(e.cast||e.buddy) support(c,g,e);
   for(const v of g.warnings) ahead(c,g,v);
   for(const v of g.items) item(c,g,v,art);
   for(const v of g.fx) if(behindCast(v)) effect(c,g,v);

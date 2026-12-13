@@ -31,6 +31,23 @@ Run through the ruins, approach either relic to preview it and take one for the 
 
 **Save** is in Pause → Menu. It records the room, enemies, hazards, drops, inventory, cooldowns and party state in the host browser. Select Resume in the lobby to use that checkpoint. A fresh run leaves the manual checkpoint intact until you save again. Every two boss victories unlock a starting boost, up to five.
 
+Picking up a weapon immediately replaces the active slot in its own category. For example, taking a new bow equips it in your active ranged slot and keeps the old bow in your backpack. Other slots stay as they were. Use Equipment to add a spare weapon to a second or third slot for quick switching.
+
+## Guardian teams
+
+The dungeon number is the earliest a team can appear. Every room rolls its own lineup. Ordinary rooms stay in the pool, and a short streak of quick clears increases the odds of coordinated opposition.
+
+| Dungeon | Possible pairing | What to watch for |
+| --- | --- | --- |
+| 2 | Shield and Sniper | A blue link shows the guard is close enough to protect the Sniper. Flank the guard or stun it. |
+| 3 | Miner and Ram | The Miner marks one side of the charge lane. Dodge toward the open side. |
+| 4 | Pulse and Invis | Leave the pulse circle and watch for a triangle on the flank. |
+| 5 | Repair and Surge | A green tether marks a heal in progress. Stun the Repair Guardian to interrupt it. |
+| 6 | Commander and Spinner | A gold wave rallies nearby Guardians. Double chevrons mean faster movement and shorter attack cooldowns. |
+| 8 | Elite squads | Two different pairs can appear together. Gold health bars mark an elemental pair with an extra attack on the second Guardian. |
+
+Enemy durability scales at spawn with dungeon depth, active party size and a fraction of the combined damage and attack rate boosts above twice the starting output. The adjustment is capped by depth. Enemy attack warnings still give the same time to dodge during a rally.
+
 ## Damage per second
 
 The number on your health panel shows the damage you dealt in the last five seconds divided by five. It counts enemy health lost to your weapons, abilities and ongoing effects. Overkill and environmental damage earn no credit. **Pause → Stats** and the final results show your best five-second average and your total damage divided by the run clock. Pausing freezes the clock.

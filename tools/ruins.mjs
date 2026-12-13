@@ -712,7 +712,108 @@ function kiln(){
   box(x-1,y-13,3,7,'b95729');line(x,y-12,x,y-8,'ffd358');
 }
 
-const automata={corrupted,ram,pulse,surge,invis,miner,sniper,spinner,shield,splitter,boss:colossus,boss_kiln:kiln};
+// Field mechanic. The spanner and the motor on the opposite arm reciprocate
+// with each step. The back of the battery repeats the illuminated cross.
+function repair() {
+  accent=palettes.jade;
+  const t=bob-1, s=dx || (dy===1?-1:1), x=dx*2;
+  const [dark,jade,mint,shine]=accent;
+  legs(4,12);
+  const tank=-s*10;
+  joint(-s*4,t,tank,t+3);
+  slab(tank-3,t-6-pose,7,16,B,L,I);
+  box(tank-2,t-3-pose,5,8,dark);
+  for(let n=0;n<3;n++){
+    box(tank-1,t-2+3*n-pose,3,2,jade);
+    box(tank-1,t-2+3*n-pose,3,1,n===(f%3)?shine:mint);
+  }
+  rivet(tank,t+7-pose);
+  joint(s*4,t,s*10,t+5+pose);
+  slab(-7,t-3,15,14,B,L,I);
+  for(const q of signs) {
+    line(q*6,t,q*5,t+5,jade,1);
+    px(q*6,t,mint);
+  }
+  // Green cover with exposed amber-red sensor below the steel rim.
+  slab(x-7,t-11,15,12,jade,mint,dark);
+  box(x-2,t-10,5,2,dark);box(x-1,t-10,3,2,shine);
+  if(dy===-1) vents(x,t-7,3);
+  else {
+    slab(x+dx-6,t-7,13,7,I,L,B);
+    accent=palettes.scarlet;
+    sight(x+dx*2,t-4,4);
+    accent=palettes.jade;
+  }
+  line(x-7,t-7,x+7,t-7,dark);
+  line(x-6,t-8,x+6,t-8,mint);
+  const bx=dx, by=t+5;
+  dot(bx,by,6,K);dot(bx,by,5,dark);
+  box(bx-1,by-4,3,9,mint);box(bx-4,by-1,9,3,mint);
+  line(bx,by-3,bx,by+3,F);line(bx-3,by,bx+3,by,F);
+  // Open jaw with a dark notch wide enough to survive downsampling.
+  const u=s*11,v=t-3+pose*2;
+  line(u,v,u,v+12,K,1);line(u,v,u,v+12,A);
+  shape([u-4,v-5,u-2,v-6,u-2,v-2,u,v-1,u+2,v-2,u+2,v-6,
+    u+4,v-5,u+4,v,u+1,v+3,u-1,v+3,u-4,v],L,K);
+  path([u-3,v-5,u-3,v-1,u-1,v+1],F);
+  line(u+3,v-4,u+3,v-2,A);
+  slab(u-3,v+5,7,6,jade,mint,dark);rivet(u,v+8);
+}
+
+// Command unit. A three-spire crown, gold-fringed shoulder plates and nested
+// rank marks stay recognizable when the figure turns away from the party.
+function commander() {
+  accent=palettes.spark;
+  const [bronze,orange,gold,light]=accent;
+  const t=bob-1,x=dx*3;
+  legs(5,12);
+  for(const s of signs){
+    const a=s*10,b=t+pose*s;
+    joint(s*5,t,a,b+6);
+    slab(a-3,b+3,7,8,M,L,I);
+    line(a-2,b+6,a+2,b+6,orange);
+    box(a-1,b+8,3,2,B);
+  }
+  shape([-8,t-4,8,t-4,6,t+6,8,t+11,0,t+9,-8,t+11,-6,t+6],B,K);
+  for(const s of signs){
+    path([s*6,t-2,s*5,t+4,s*6,t+9],bronze,1);
+    path([s*6,t-2,s*5,t+4,s*6,t+9],gold);
+    const a=s*10, y=t-4+s*pose;
+    for(let n=-1;n<=1;n++){
+      const u=a+n*3;
+      line(u,y+4,u,y+7+(n===0),K,1);
+      line(u,y+4,u,y+7+(n===0),gold);
+    }
+    shape([s*5,y,s*8,y-3,s*13,y-2,s*15,y+2,s*14,y+4,s*7,y+4],bronze,K);
+    path([s*6,y,s*8,y-2,s*12,y-1,s*14,y+2],gold);
+    line(s*8,y-2,s*11,y-1,light);
+    line(s*8,y+2,s*13,y+2,orange);
+    px(a,y+1,F);
+  }
+  for(let i=0;i<2;i++){
+    const a=dx*2,y=t+3+i*3;
+    path([a-3,y,a,y+2,a+3,y],K,1);
+    path([a-3,y,a,y+2,a+3,y],i===0?light:gold);
+  }
+  slab(x-6,t-8,13,11,B,L,I);
+  if(dy===-1) vents(x,t-5,3);
+  else {
+    const u=x+dx;
+    for(const s of signs){
+      lit(u+4*s,t-4,u+s,t-2);
+      line(u+3*s,t-3,u+s,t-2,'ff532d');
+      line(u+4*s,t-1,u+3*s,t+1,L);
+    }
+    line(u,t-3,u,t,bronze);px(u,t-3,light);
+  }
+  shape([x-7,t-12,x-3,t-9,x,t-14,x+3,t-9,x+7,t-12,x+5,t-5,x-5,t-5],orange,K);
+  path([x-6,t-11,x-3,t-8,x,t-13,x+3,t-8,x+6,t-11],gold);
+  line(x-5,t-6,x+5,t-6,light);
+  for(const s of signs)px(x+s*4,t-8,light);
+  dot(x,t-8,2,bronze);dot(x,t-8,1,'ff4124');px(x,t-9,F);
+}
+
+const automata={corrupted,ram,pulse,surge,invis,miner,sniper,spinner,shield,splitter,repair,commander,boss:colossus,boss_kiln:kiln};
 for(const [key,paint] of Object.entries(automata)) {
   const unit=key.startsWith('boss')?64:32;
   create(unit*4,unit*4);

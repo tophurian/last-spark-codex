@@ -74,7 +74,12 @@ try{
   })
   await p.getByText('Est. DPS 4.00',{exact:true}).waitFor()
   assert.match(await p.locator('.tip').innerText(),/\+1\.34 vs active/)
-  await p.evaluate(()=>inspectGame().g.items.pop())
+  await p.keyboard.press('f')
+  await wait(p,"live.R.current(g.players[0],'melee').dmg===2&&g.players[0].last==='melee'")
+  assert.deepEqual(await p.evaluate(()=>{
+    const hero=inspectGame().g.players[0]
+    return [hero.melee[0]===hero.bag.at(-1).uid,hero.melee[1],hero.bag[0].type]
+  }),[true,null,'axe'])
   // Compare identical casts with and without the lightning in the same frame.
   // The beam should be visible in the room while the hero's torso stays intact.
   const arcs=await p.evaluate(()=>{
@@ -198,6 +203,8 @@ try{
   gallery.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
   gallery.on('pageerror',e=>errors.push(e.message))
   await gallery.goto(new URL('gallery.html',base).href)
+  await gallery.locator('#monsters .tile').filter({hasText:'Commander'}).waitFor()
+  assert.equal(await gallery.locator('#monsters .tile').count(),14)
   const buttons=gallery.locator('#moves button')
   assert.equal(await buttons.count(),10)
   for(const b of await buttons.all()){

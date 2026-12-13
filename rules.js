@@ -172,7 +172,10 @@ export function unequip(p,kind,slot) {
 }
 function stash(p,w) {
   p.bag.push(w);
-  const free=p[w.kind].indexOf(null);
+  // Weapons replace the active slot of their own kind. The displaced item
+  // stays in the bag, and a spare slot only fills on a deliberate equip.
+  if(w.kind!=='part')return equip(p,w.uid,p[activeKey(w.kind)]);
+  const free=p.part.indexOf(null);
   return free>=0 && equip(p,w.uid,free);
 }
 function cycle(g,p,kind,d) {
@@ -367,6 +370,12 @@ function rewards(g,entry=false) {
   team.forEach((p,i)=>place(g,rollWeapon(g,p),12+(i-(team.length-1)*.5)*2.15,8.5,p.id));
 }
 function clear(g) {
+  // A streak of quick victories weights the next roll. Long fights ease it
+  // back down. Never change the roster or health of a fight in progress.
+  if(!g.boss){
+    const fast=g.roomTime<7&&g.players.some(p=>present(p)&&recentDps(g,p)>0);
+    g.momentum=clamp((g.momentum||0)+(fast?1:-1),0,3);
+  }
   g.cleared=true;g.shots=[];g.warnings=[];floorTick(g);
   if(g.boss){
     g.clears++;
@@ -505,6 +514,13 @@ function recordDamage(g,p,net) {
 }
 function hit(g,e,damage,owner,source,mods={},push=0) {
   if(!active(e)||damage<=0)return;
+  if(e.type==='sniper'&&e.buddy&&owner>=0&&source!==e){
+    const guard=partner(g,e),shooter=g.players[owner];
+    if(guard&&!guard.stun&&distance(e,guard)<=3.5&&distance(shooter,guard)<distance(shooter,e)
+      &&abs(delta(angle(guard,shooter)-guard.a))<1.1&&abs(delta(angle(e,guard)-angle(e,shooter)))<.85){
+      damage*=.35;fx(g,'ring',guard,cyan,.52,.16);
+    }
+  }
   const a=angle(e,source);
   if(e.shield&&abs(delta(a-e.a))<1.1&&!e.stun&&source!==e) {
     // A frontal strike chips armor, but never makes a solo encounter unwinnable.
@@ -728,6 +744,7 @@ function animate(g,p) {
 }
 function heroTick(g,p,u,dt) {
   const x=u.x||0,y=u.y||0,n=max(1,hypot(x,y));
+  p.moveX=x/n;p.moveY=y/n;
   for(const key of ['cd','inv','hurt','actionT','defeat','meleeT','rangedT','dash'])limit(p,key,dt);
   if(p.ball>0&&!limit(p,'ball',dt))endRoll(g,p);
   if(u.ax||u.ay)p.a=atan2(u.ay||0,u.ax||0);
@@ -772,8 +789,30 @@ export const guardians={
   sniper:['Sniper',3,1.12,0,'snipe'],
   spinner:['Spinner',6,.86,1,'nova'],
   shield:['Shield',7,1.09,1,''],
-  splitter:['Splitter',6,1.54,1,'']
+  splitter:['Splitter',6,1.54,1,''],
+  repair:['Repair',4,1.85,0,'shot'],
+  commander:['Commander',7,1.48,0,'shot']
 };
+// Eligible pairs replace two random slots. Other rooms still roll freely.
+const formations=[
+  [2,'shield','sniper','Flank the Shield to expose the Sniper'],
+  [3,'miner','ram','Watch the mines before the Ram charges'],
+  [4,'pulse','invis','Dodge the pulse, then watch the triangle'],
+  [5,'repair','surge','Stop the green Repair Guardian from healing allies'],
+  [6,'commander','spinner','Stop the Commander before it rallies the squad']
+];
+const regular=Object.keys(guardians).filter(type=>type!=='repair'&&type!=='commander');
+function partner(g,e) {
+  return e.buddy&&g.enemies.find(q=>q.id===e.buddy&&q.hp>0);
+}
+function durability(g,boss,allies) {
+  // Might and Coil multiply. Only scale a fraction of the excess above
+  // double output, with diminishing returns and a cap for each depth.
+  const depth=g.dungeon-1;
+  const excess=clamp((1+g.team.might)*(1+g.team.coil)-2,0,depth*3.5);
+  const party=1+max(0,allies-1)*min(1,depth/4)*(boss?.74:.34);
+  return party*(boss?Math.sqrt(1+.58*excess):Math.cbrt(1+.34*excess));
+}
 const traits=['Swift','Armored','Relentless'];
 const elementsList=['acid','fire','storm'];
 const attackNames={pulse:'Pulse',charge:'Ram',blink:'Phase',snipe:'Snipe',mine:'Mine',nova:'Nova',shot:'Bolt'};
@@ -802,8 +841,10 @@ function spawn(g,type,o,mode='') {
     name=(e.trail?'Cinder ':'')+attackNames[a]+'-'+attackNames[b];e.hybrid=true;
   }
   e.name=mini?'Splitling':[trait,({acid:'Corroding',storm:'Storm',fire:'Blazing'})[element],name,'Guardian'].filter(Boolean).join(' ');
-  e.hp=e.maxHp=mini?2+floor(g.dungeon/2):hp+max(0,g.combat-1)+
+  const baseHp=mini?2+floor(g.dungeon/2):hp+max(0,g.combat-1)+
     (boss?4*g.dungeon+8*max(0,allies-1):max(0,allies-2))+(trait==='Armored'?boss?6:2:0);
+  e.hp=e.maxHp=round(baseHp*durability(g,boss,allies));
+  e.speed*=1+min(.25,(g.dungeon-1)*.018);
   if(trait==='Swift')e.speed*=1.35;
   e.z=ground(g,e);
   g.enemies.push(e);
@@ -811,26 +852,67 @@ function spawn(g,type,o,mode='') {
 }
 function encounter(g) {
   const roster=[];
+  const pairs=[];
+  const pressure=g.momentum||0;
+  function addPair(choices,elite=false) {
+    const fresh=choices.filter(([,lead])=>lead!==g.lastFormation);
+    const squad=pick(g,fresh.length?fresh:choices);
+    const [,lead,wing]=squad;
+    pairs.push({i:roster.length,squad,elite});
+    roster.push([lead],[wing]);
+    g.lastFormation=lead;
+  }
+  const eligible=formations.filter(([depth])=>g.dungeon>=depth);
+  const chance=min(.82,.31+.055*(g.dungeon-2)+.055*pressure);
   const extra=max(0,g.players.filter(p=>!p.inactive).length-2);
   if(g.boss) {
     roster.push([random(g)<.3?'boss_kiln':'boss']);
-    for(let n=1;n<min(4,g.dungeon);n++)roster.push([pick(g,['ram','corrupted'])]);
+    if(g.dungeon>=4&&random(g)<chance*.55)addPair(eligible);
+    while(roster.length<min(4,g.dungeon))roster.push([pick(g,['ram','corrupted'])]);
   }else if(g.dungeon===1&&g.room===2) {
     roster.push(['corrupted','fixed'],['ram','fixed']);
   }else{
     if(g.dungeon===1)roster.push(['pulse','fixed']);
     const count=min(7,2+floor((g.dungeon-1)*.72)+floor((g.room-1)/3));
+    if(eligible.length&&random(g)<chance){
+      const elite=g.dungeon>=8&&random(g)<min(.62,.24+.02*(g.dungeon-8)+.05*pressure);
+      addPair(eligible,elite);
+      if(elite)addPair(eligible.filter(([,lead])=>lead!==g.lastFormation));
+    }
     for(let n=roster.length;n<count;n++){
-      const choices=Object.keys(guardians).filter(k=>!roster.some(([a])=>k===a));
+      const choices=regular.filter(k=>!roster.some(([a])=>k===a));
       roster.push([pick(g,choices),g.dungeon>=2&&random(g)<.24?'hybrid':'']);
     }
   }
   for(let n=0;n<extra;n++)roster.push([pick(g,['corrupted','ram','invis'])]);
   const cells=g.tiles.flatMap((t,i)=>!t.wall&&!t.hazard&&!t.ramp&&i%W>=12&&i%W<22?[middle(i)]:[]);
-  for(const [type,mode] of roster){
+  for(const [i,[type,mode]] of roster.entries()){
     let candidates=cells.filter(q=>g.enemies.every(e=>distance(e,q)>=2.25));
     if(!candidates.length)candidates=cells;
+    const duo=pairs.find(pair=>pair.i+1===i);
+    if(duo){
+      const first=g.enemies[duo.i];
+      const close=candidates.filter(q=>distance(q,first)<=3.45);
+      if(close.length)candidates=close;
+      if(type==='sniper'){
+        const behind=candidates.filter(q=>q.x>first.x);
+        if(behind.length)candidates=behind;
+      }
+    }
     spawn(g,type,type.startsWith('boss')?{x:17.5,y:5.5}:pick(g,candidates),mode);
+  }
+  for(const {i,squad,elite} of pairs){
+    const lead=g.enemies[i],wing=g.enemies[i+1];
+    lead.buddy=wing.id;wing.buddy=lead.id;
+    wing.wait=lead.wait+(wing.type==='invis'?1.15:.65);
+    if(elite){
+      for(const q of [lead,wing]){
+        q.elite=true;q.element??=pick(g,elementsList);
+        q.name='Elite '+q.name;
+      }
+      wing.actions.push(pick(g,['shot','nova','pulse'].filter(k=>!wing.actions.includes(k))));
+    }
+    if(!g.boss&&i===0)say(g,elite?'Elite squad · '+squad[3]:squad[3],3.5);
   }
 }
 function dead(g) {
@@ -891,11 +973,26 @@ function pattern(g,e,p) {
 }
 const attacks={
   charge:[6.8,.76,2.35],pulse:[2.18,.92,2.4],shot:[9,.55,1.7],snipe:[12,1.05,2.85],
-  blink:[30,1.65,2.8],mine:[30,.52,2.4],nova:[8,.8,2.8],mortar:[30,1.42,1.35]
+  blink:[30,1.65,2.8],mine:[30,.52,2.4],nova:[8,.8,2.8],mortar:[30,1.42,1.35],
+  repair:[6,1.05,3.25],rally:[6,.92,4.2]
 };
+const supportable=(e,q)=>q!==e&&active(q)&&!q.boss&&q.type!=='repair'&&q.type!=='commander';
+function support(g,e){
+  if(e.type!=='repair'&&e.type!=='commander')return false;
+  const medic=e.type==='repair';
+  const ally=nearest(e,g.enemies,attacks[medic?'repair':'rally'][0],q=>supportable(e,q)&&(medic?q.hp<q.maxHp:!q.rally));
+  if(!ally)return false;
+  cast(g,e,ally,medic?'repair':'rally');
+  return true;
+}
 function cast(g,e,p,action) {
   const duration=attacks[action][1]*(e.trait==='Relentless'?.85:1);
   const c={action,duration,t:duration,x:e.x,y:e.y,a:angle(e,p)};
+  const mate=partner(g,e);
+  // Lead a moving target once. The warning stays fixed and can be dodged.
+  if(mate&&(action==='snipe'||action==='charge')){
+    c.a=angle(e,{x:p.x+(p.moveX||0)*1.2,y:p.y+(p.moveY||0)*1.2});
+  }
   e.stage='wind';e.a=c.a;e.cast=c;e.moving=false;
   e.vx=0;e.vy=0;
   const warn=(kind,at,r,end=null,color=dangerColor(e))=>{
@@ -905,6 +1002,8 @@ function cast(g,e,p,action) {
   };
   const factor=e.element==='fire'?1.3:1;
   switch(action){
+    case 'repair': c.target=p.id;break;
+    case 'rally': c.radius=attacks.rally[0];break;
     case 'charge':case 'snipe':case 'shot':
       warn('line',e,action==='charge'?.37:.14,point(e,c.a,action==='charge'?7:13));break;
     case 'nova':
@@ -913,9 +1012,20 @@ function cast(g,e,p,action) {
     case 'pulse':
       c.radius=2.53*factor;warn('circle',e,c.radius);break;
     case 'mine':
-      warn('circle',e,.73);break;
+      if(mate){
+        // Cut off one side of the Ram's lane. Keep the other side open.
+        const a=angle(mate,p);
+        for(const s of [e.side,-e.side]){
+          const q=point(p,a+s*Math.PI/2,1.85),t=tile(g,q);
+          if(!t||t.wall||t.hazard||t.ramp)continue;
+          if(g.players.some(h=>present(h)&&distance(h,q)<1.35))continue;
+          c.x=q.x;c.y=q.y;e.side=-s;break;
+        }
+      }
+      warn('circle',c,.73);break;
     case 'blink':{
-      c.x=clamp(p.x,3,W-3);c.y=clamp(p.y,3,H-3);c.radius=2.4*factor;c.hops=0;
+      const flank=mate?point(p,angle(mate,p)+e.side*.72,2.15):p;
+      c.x=clamp(flank.x,3,W-3);c.y=clamp(flank.y,3,H-3);c.radius=2.4*factor;c.hops=0;
       const last=e.corner??-1;
       e.corner=pick(g,[0,1,2].filter(n=>n!==last));
       const side=pick(g,[-1,1]);
@@ -944,6 +1054,22 @@ function finishCast(g,e) {
   e.wait=attacks[c.action][2]*(e.trait==='Relentless'?.67:1);
   e.phase++;
   switch(c.action){
+    case 'repair':{
+      const ally=g.enemies.find(q=>q.id===c.target);
+      if(ally&&supportable(e,ally)&&distance(e,ally)<=attacks.repair[0]){
+        const gain=min(scale(ally.maxHp-ally.hp),max(1,round(ally.maxHp*.16)));
+        if(gain>0){
+          ally.hp=scale(ally.hp+gain);
+          text(g,ally,'+'+gain,mint);fx(g,'ring',ally,mint,.75);
+        }
+      }
+      break;
+    }
+    case 'rally':
+      for(const q of g.enemies)if(supportable(e,q)&&distance(e,q)<=c.radius){
+        q.rally=3.2;fx(g,'ring',q,gold,.54);
+      }
+      break;
     case 'charge':
       e.stage='charge';e.cool=.58;e.a=c.a;break;
     case 'snipe':case 'shot':
@@ -957,7 +1083,7 @@ function finishCast(g,e) {
       pulse(g,e,c,c.radius,2);e.cool=1.05;e.hidden=false;break;
     case 'mine':
       if(g.shots.filter(s=>s.type==='mine'&&s.owner===e.id).length<3){
-        g.shots.push({type:'mine',x:e.x,y:e.y,r:.23,vx:0,vy:0,color:dangerColor(e),friendly:false,
+        g.shots.push({type:'mine',x:c.x,y:c.y,r:.23,vx:0,vy:0,color:dangerColor(e),friendly:false,
           owner:e.id,t:12,arm:.9,fuse:0,dmg:damageAt(g,2),element:e.element,name:e.name});
       }
       break;
@@ -973,6 +1099,7 @@ function finishCast(g,e) {
 }
 function wind(g,e,dt) {
   const c=e.cast;
+  if(e.stun&&(c.action==='repair'||c.action==='rally')){interrupt(g,e);return}
   c.t-=dt;
   if(c.action==='blink'){
     const fraction=1-c.t/c.duration;
@@ -996,25 +1123,50 @@ function trace(g,e,target,routes) {
 }
 function pursue(g,e,p,routes,dt) {
   const d=distance(e,p),a=angle(e,p);
+  const mate=partner(g,e);
+  if(!e.wait&&!e.air&&support(g,e))return;
   let action='';
   for(let i=0;i<e.actions.length;i++){
     const act=e.actions[(e.phase+i)%e.actions.length];
     if(d<=attacks[act][0]){action=act;break}
   }
-  if(!e.wait&&action&&e.air<=0){cast(g,e,p,action);return}
-  const pace=e.speed*(e.slow?.48:1);
-  let heading=trace(g,e,p,routes);
+  // Allow a beat between attacks from a linked pair. A mine is laid
+  // before the charge and the triangle follows the Pulse's warning.
+  const busy=mate?.stage==='wind'||mate?.stage==='charge';
+  const setup=mate&&(action==='mine'&&distance(mate,p)>8||
+    action==='charge'&&mate.phase===0||action==='blink'&&mate.phase===0&&g.roomTime<4);
+  if(!e.wait&&action&&e.air<=0&&!busy&&!setup){cast(g,e,p,action);return}
+  let pace=e.speed*(e.slow?.48:1)*(e.rally?1.3:1);
+  let goal=p;
+  if(mate&&e.type==='shield'&&d>1.25){
+    const intercept=point(mate,angle(mate,p),min(1.75,distance(mate,p)*.65));
+    if(tile(g,intercept)&&!tile(g,intercept).wall){
+      goal={...intercept,id:'guard'+e.id};
+      pace*=distance(e,goal)<.28?0:1.55;
+    }
+  }else if(mate&&(e.type==='repair'||e.type==='commander')&&distance(e,mate)>4.5){
+    goal={x:mate.x,y:mate.y,id:'escort'+e.id};
+  }
+  let heading=trace(g,e,goal,routes);
   if(e.boss)heading=a+e.side*1.14;
   if(e.type==='sniper'&&d<5||e.type==='miner'&&d<2)heading+=Math.PI*.8*e.side;
+  if(mate&&e.type==='sniper'&&d>=5&&d<=9&&distance(e,mate)<3)pace=0;
+  if(mate&&(e.type==='repair'||e.type==='commander')&&d<3.2)heading=a+Math.PI*.84*e.side;
+  if(mate&&e.type==='invis'&&d>2)heading+=e.side*.72;
+  if(mate&&e.hp<e.maxHp*.32&&d<2.4&&!e.shield)heading=a+Math.PI*.83*e.side;
   if(e.shield){
     e.a+=clamp(delta(a-e.a),-1.65*dt,1.65*dt);
   }else e.a=a;
   if(e.trail&&!e.trailT){coat(g,e,'hot',3);e.trailT=.36}
   const moved=movement(g,e,cos(heading)*pace,sin(heading)*pace,dt,true);
-  if(moved<.001&&e.boss)e.side*=-1;
+  if(moved<.001&&pace&&(e.boss||mate))e.side*=-1;
 }
 function enemyTick(g,e,dt,routes) {
   if(e.hp<=0)return;
+  if(e.rally){
+    limit(e,'rally',dt);
+    limit(e,'wait',dt*.45);
+  }
   for(const k of ['hurt','wait','stun','slow','acid','hazardT','trailT'])limit(e,k,dt);
   for(const k of ['burn','poison']){
     if(e[k]>0){
@@ -1026,8 +1178,13 @@ function enemyTick(g,e,dt,routes) {
     }
   }
   if(e.hp<=0)return;
-  const target=nearest(e,g.players,Infinity,present);
+  let target=nearest(e,g.players,Infinity,present);
   if(!target)return;
+  if(e.rally||e.elite||e.type==='commander'){
+    // Only focus a high-damage hero within four tiles of the nearest option.
+    const reach=distance(e,target)+4;
+    for(const q of g.players)if(present(q)&&distance(q,e)<reach&&recentDps(g,q)>recentDps(g,target))target=q;
+  }
   e.moving=false;
   if(e.stage==='wind'){
     wind(g,e,dt);
