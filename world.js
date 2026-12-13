@@ -1232,32 +1232,12 @@ function bossDraw(c,g,e,art){
 
 // End Guardian specialties
 
-function altar(c,g){
-  const [x,y]=ground(g,1.5,2.5),color=g.challenge?GOLD:'#caabff',t=g.time;
-  glow(c,x,y-10,59,color,.3);
-  oval(c,x,y+6,31,15,'#0b1529','#655080',3);
-  oval(c,x,y+1,30,14,'#191a33',color,2);
-  oval(c,x,y+1,21,9,'#453365','#977bc0',2);
-  for(let i=0;i<6;i++){
-    const a=t+TAU*i/6;
-    box(c,x+26*cos(a)-2,y+12*sin(a)-1,4,4,color);
-  }
-  const h=y-21+sin(t*3)*3;
-  poly(c,[x,h-17,x+12,h,x,h+13,x-12,h],'#47366c','#171027',4);
-  poly(c,[x,h-17,x+12,h,x,h+13,x-12,h],color,'#ffecff',1.5);
-  poly(c,[x,h-15,x,h+11,x-10,h],g.challenge?'#b26a37':'#7845aa');
-  poly(c,[x,h-8,x+5,h,x,h+5,x-5,h],'#fffffb');
-  if(!g.players.some(p=>!p.inactive&&Math.hypot(p.x-1.5,p.y-2.5)<1.18)){
-    label(c,x,y-54,g.challenge?'QUEUED':'SUMMON',color,14);
-  }
-}
 function scene(c,g,art) {
   scenery(c,g,art);
   for(let i=0;i<g.tiles.length;i++) {
     if(g.tiles[i].hazard) hazard(c,g,art,g.tiles[i],i);
   }
   gate(c,g,art);
-  if(g.cleared)altar(c,g);
   if(g.cleared)for(const it of g.items) if(it.kind==='power') medallion(c,...ground(g,it.x,it.y),GOLD);
   for(const v of g.portals) portal(c,g,v);
   for(const e of g.enemies) if(e.cast||e.buddy) support(c,g,e);

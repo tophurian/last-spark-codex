@@ -1,9 +1,9 @@
 {
-  "id": "5503593",
-  "note": "Workbench · 10 augment slots per hero",
-  "rules": "c873eca11079",
-  "world": "2eb0ee8f4187",
-  "menus": "697289bbfc9f",
+  "id": "aa60b36",
+  "note": "Random encounters restored",
+  "rules": "42dac19edbc9",
+  "world": "8f2d53c04a5d",
+  "menus": "5f1bb2c34b80",
   "sprites": {
     "aug_coil": "2226a8959735",
     "aug_core_acid": "c8c3fa7c38b0",

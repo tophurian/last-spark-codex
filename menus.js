@@ -168,16 +168,6 @@ export function paused({g,ui,mode,sound,R,net,benchGrid}){
 export function recap({g}){
   return `<div class="shade"><div class="panel recap"><h2>Run complete</h2>${stats(g)}<div class="actions">${btn('again','Play again','cta primary')}${btn('home','Choose heroes','cta secondary')}</div></div></div>`
 }
-function altarTip(g,R,pad,mobile){
-  const i=R.choiceIndex(g),k=R.challenges[i],selected=g.challenge===k
-  const sprite=k==='bigger'?'splitter':k.replace(/^duo_/,'')
-  const image='sheet_'+(R.bosses[sprite]?sprite:'enemy_'+sprite)
-  const controls=mobile?'↔ Browse · ↕ Skip 5':pad?'← → Browse · ↑ ↓ Skip 5':'Q / E Browse'
-  const status=selected?'Queued':g.challenge?'Next · '+R.challengeName(g.challenge):'Next room'
-  return `<div class="tip"><span class="sprite" style="background-size:400% 400%;background-image:url('sprites/${image}.png')"></span>
-    <div><b>${esc(R.challengeName(k))}</b> ${i+1} / ${R.challenges.length}<br>${controls}</div>
-    <div style="border-left:1px solid #54607d;padding-left:.8rem"><b>${esc(status)}</b><br>${key(mobile?'Take':pad?'Y / △':'F')} ${selected?'Cancel':'Summon'}</div></div>`
-}
 function bossBar(g,R,bosses){
   const boss=bosses[0]
   const label=bosses.length===1?boss.name:bosses.length+' bosses · '+bosses.slice(0,3).map(b=>R.bosses[b.type]).join(' + ')+(bosses.length>3?' …':'')
@@ -189,7 +179,6 @@ export function hud({g,ui,R,mode,net}){
   const map=ui.page==='map', party=g.players.filter(p=>!p.inactive), pad=mode==='pad', mobile=mode==='touch'
   const tips=party.map(p=>[p,R.nearItem(g,p)]).filter(([,o])=>o)
   const bosses=g.enemies.filter(e=>e.boss&&e.hp>0)
-  const altar=!map&&party.some(p=>R.atAltar(g,p))
   const hint=map?'Higher tiles are brighter. Use ramps or jump to climb.':g.toastT>0?esc(g.toast):g.cleared?(g.items.some(i=>i.kind==='power')?'Choose one team boost or head east →':'Gather at the east gate →')+(party.length>1?'  '+Number(g.atExit)+'/'+party.length:''):party.some(p=>p.ghost)?'Look for a Vital Core to revive your ally.':'Defeat the Guardians'
   const bars=party.map(p=>{
     const h=heroFor(p.hero),j=num(p.id,4)
@@ -201,7 +190,7 @@ export function hud({g,ui,R,mode,net}){
   const tooltip=tips.map(([p,o])=>`<div class="tip">${pill(num(p.id,4))}${itemIcon(o)}<div><b>${esc(o.name)}${o.kind==='power'?' · Team':''}</b> ${inspectItem(g,p,o,R,true)}</div>${key(pad?'Y / △':mobile?'Take':'F')}</div>`).join('')
   return `<div class="top"><div class="room"><small>Dungeon ${+g.dungeon} · ${+g.room}/${+g.total}</small><strong>${map?'Relief map':esc(g.title)}</strong><small>${net.mode==='host'?'Room '+esc(net.code):net.mode==='guest'?(net.ping??'…')+' ms':timeText(g.time)}</small></div>${bars}
     <div class="gamebtns">${btn('map',icon('map'),'square'+cls(map),'Map')}${btn(map?'map':'pause',icon(map?'close':'pause'),'square',map?'Close map':'Pause')}</div></div>
-    <div class="bottom ${tips.length>1?'many':''}">${altar?altarTip(g,R,pad,mobile):!map&&tooltip?tooltip:!map&&bosses.length?bossBar(g,R,bosses):`<b>${hint}</b>${map?'':`<div class="boosts">${buffs(g)}</div>`}`}</div>`
+    <div class="bottom ${tips.length>1?'many':''}">${!map&&tooltip?tooltip:!map&&bosses.length?bossBar(g,R,bosses):`<b>${hint}</b>${map?'':`<div class="boosts">${buffs(g)}</div>`}`}</div>`
 }
 
 export function popup(kind,env) {
@@ -226,7 +215,6 @@ export function popup(kind,env) {
     const rows=[['Choose / ready','← → and J','Left stick, A / ×'],['Move / aim','WASD / mouse','Left / right stick'],['Melee / ranged','Right / left click','LT / RT · L2 / R2'],['Both attacks','Hold J','Hold A / ×'],['Jump / ability','Space / Shift','B / ○ · RB / R1'],['Take / drop','Tap / hold F','Tap / hold Y / △'],['Cycle weapons','Mouse wheel','D-pad ← → / ↑ ↓'],['Map / pause','Tab / Enter','View / Menu'],['Tabs / player','Q E / 1 2','LB RB / LT RT']]
     content=`<div class="guide"><b>Action</b><b>Keyboard</b><b>Gamepad</b>${rows.map(r=>r.map(c=>'<span>'+c+'</span>').join('')).join('')}</div>
     <p>Choose one relic for the team. A Vital Core or a boss clear revives ghosts. Gather at the east gate to advance.</p>
-    <p>To pick your next opponent, visit the purple Summon altar at the top left after a clear. Browse with the D-pad or Q and E, then tap Take to confirm or cancel.</p>
     <p>On touch, drag on the left to move. Drag on the right to aim and attack. Tap a weapon to switch attack types.</p>`
   }else if(kind==='touch'){
     head='Touch settings'

@@ -318,6 +318,9 @@ const blankSlots=(size=3)=>Array(size).fill(null);
 // Grow old checkpoints and live parties in place, including offline seats.
 // A deliberately unequipped part stays in the backpack.
 export function migrate(g){
+  // A pending room override from an older save must never change the next roll.
+  delete g.challenge;delete g.choice;
+  if(/^(Next room · |Altar · )/.test(g.toast)){g.toast="";g.toastT=0}
   for(const p of g.players){
     while(p.part.length<workbenchSize)p.part.push(null);
   }
@@ -756,20 +759,6 @@ function animate(g,p) {
   p.anim=state;p.frame=floor(max(0,u)*4)%4;
 }
 function heroTick(g,p,u,dt) {
-  if(atAltar(g,p)){
-    const step=(u.dm||0)+5*(u.dr||0)+Number(!!u.rb)-Number(!!u.lb);
-    if(step){
-      g.choice=(choiceIndex(g)+step+challenges.length)%challenges.length;
-      sound(g,'switch');
-    }
-    if(u.take){
-      const k=challenges[choiceIndex(g)];
-      g.challenge=g.challenge===k?null:k;
-      say(g,g.challenge?'Next room · '+challengeName(k):'Next room · Random encounter');
-      sound(g,'loot');
-    }
-    u={...u,take:false,skill:false,dm:0,dr:0};
-  }
   const x=u.x||0,y=u.y||0,n=max(1,hypot(x,y));
   p.moveX=x/n;p.moveY=y/n;
   for(const key of ['cd','inv','hurt','actionT','defeat','meleeT','rangedT','dash'])limit(p,key,dt);
@@ -856,24 +845,6 @@ export const guardians={
   commander:['Commander',7,1.48,0,'shot'],
   ...reserve
 };
-// A voluntary, one-room encounter. The altar is always on open ground,
-// away from the loot route. Normal drops underfoot still get priority.
-const duets={
-  magnet:['magnet','boss_kiln','corrupted'],hourglass:['hourglass','boss_void']
-};
-const trials={
-  medic:['medic','ram','corrupted'],lantern:['lantern','surge'],conductor:['conductor','pulse','sniper'],
-  magnet:['magnet','corrupted'],mason:['mason','sniper'],shepherd:['shepherd','splitter'],
-  bigger:['splitter'],...Object.fromEntries(Object.entries(duets).map(([id,list])=>['duo_'+id,list]))
-};
-export const challenges=[...Object.keys(reserve),'bigger',...Object.keys(duets).map(k=>'duo_'+k),...Object.keys(bosses).slice(2).reverse()];
-export const atAltar=(g,p)=>g.cleared&&present(p)&&!p.ball&&distance(p,{x:1.5,y:2.5})<1.05&&!nearItem(g,p);
-export const choiceIndex=g=>Number.isInteger(g.choice)&&challenges[g.choice]?g.choice:0;
-export function challengeName(k){
-  if(k==='bigger')return 'Giant Splitter';
-  if(k.startsWith('duo_'))return trials[k].slice(0,2).map(challengeName).join(' + ');
-  return bosses[k]||guardians[k]?.[0]||'Random';
-}
 // Eligible pairs replace two random slots. Other rooms still roll freely.
 const formations=[
   [2,'shield','sniper','Flank the Shield to expose the Sniper'],
@@ -941,8 +912,7 @@ function spawn(g,type,o,mode='') {
   if(unlocks[type]>=6){e.elite=true;e.name='Elite '+e.name}
   if(type==='splitter'&&!mini&&mode!=='child'){
     let levels=1;
-    if(mode==='giant')levels=3;
-    else if(g.dungeon>=4&&random(g)<min(.8,.17+.11*floor((g.dungeon-4)/3))){
+    if(g.dungeon>=4&&random(g)<min(.8,.17+.11*floor((g.dungeon-4)/3))){
       levels=2;
       if(g.dungeon>=9&&random(g)<min(.65,.18+.1*floor((g.dungeon-9)/4)))levels++;
       if(g.dungeon>=16&&random(g)<.35)levels++;
@@ -968,29 +938,18 @@ function encounter(g) {
   const eligible=formations.filter(([depth])=>g.dungeon>=depth);
   const chance=min(.82,.31+.055*(g.dungeon-2)+.055*pressure);
   const extra=max(0,g.players.filter(p=>!p.inactive).length-2);
-  const chosen=challenges.includes(g.challenge)?g.challenge:null;
-  delete g.challenge;
-  if(chosen){
-    const group=trials[chosen]||[chosen];
-    for(const type of group)roster.push([type,chosen==='bigger'?'giant':'fixed']);
-    if(!g.boss)g.title=challengeName(chosen)+' Trial';
-    say(g,'Altar · '+challengeName(chosen));
-  }
   if(g.boss){
     const pool=Object.keys(bosses).filter(k=>g.dungeon>=bossUnlocks[k]);
-    for(let i=roster.filter(([type])=>bosses[type]).length;i<Math.ceil(g.dungeon/10);i++){
+    for(let i=0;i<Math.ceil(g.dungeon/10);i++){
       const unused=pool.filter(type=>!roster.some(([key])=>key===type));
       roster.push([pick(g,unused.length?unused:pool)]);
     }
-  }
-  // A handpicked trial replaces the usual escorts for just this room.
-  if(!chosen&&g.boss) {
     if(g.dungeon>=4&&random(g)<chance*.55)addPair(eligible);
     const escorts=['ram','corrupted','ram',...Object.keys(reserve).filter(k=>unlocks[k]+1<=g.dungeon)];
     while(roster.length<min(4,g.dungeon))roster.push([pick(g,escorts)]);
-  }else if(!chosen&&g.dungeon===1&&g.room===2) {
+  }else if(g.dungeon===1&&g.room===2) {
     roster.push(['corrupted','fixed'],['ram','fixed']);
-  }else if(!chosen){
+  }else{
     if(g.dungeon===1)roster.push(['pulse','fixed']);
     const count=min(7,2+floor((g.dungeon-1)*.72)+floor((g.room-1)/3));
     if(eligible.length&&random(g)<chance){
@@ -1006,7 +965,7 @@ function encounter(g) {
       else roster.push([pick(g,regular.filter(unused)),g.dungeon>=2&&random(g)<.24?'hybrid':'']);
     }
   }
-  if(!chosen)for(let n=0;n<extra;n++)roster.push([pick(g,['corrupted','ram','invis'])]);
+  for(let n=0;n<extra;n++)roster.push([pick(g,['corrupted','ram','invis'])]);
   const cells=g.tiles.flatMap((t,i)=>!t.wall&&!t.hazard&&!t.ramp&&i%W>=12&&i%W<22?[middle(i)]:[]);
   for(const [i,[type,mode]] of roster.entries()){
     let candidates=cells.filter(q=>g.enemies.every(e=>distance(e,q)>=2.25));
@@ -2093,7 +2052,7 @@ function frame(g,inputs,dt) {
 }
 export function step(g,inputs=[],dt=1/60) {
   // An already-open shell can also restore a pre-update save from its lobby.
-  if(g.players[0]?.part.length<workbenchSize)migrate(g);
+  if(g.players[0]?.part.length<workbenchSize||'challenge' in g||'choice' in g)migrate(g);
   g.sounds=[];
   if(g.over||!(dt>0)||!Number.isFinite(dt)||g.players.every(p=>p.inactive))return;
   // Limit a resumed tab's catch-up. Edges like "take" can only fire once.
