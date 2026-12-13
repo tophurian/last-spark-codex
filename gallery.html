@@ -96,7 +96,8 @@ summary{cursor:pointer;font:bold 1rem Pixel;color:var(--mint)}
 </article>
 <script type="module">
 import {heroes,pic} from './art.js'
-import {weapons,powers,parts,guardians} from './rules.js'
+const build=await (await fetch('version.json',{cache:'no-store'})).json()
+const {weapons,powers,parts,guardians,bosses}=await import('./rules.js?v='+build.rules)
 const el=id=>document.getElementById(id)
 const card=(art,label)=>'<div class="tile">'+art+'<b>'+label+'</b></div>'
 const sprite=(name,y=0)=>'<span class="sprite" style="background-image:url(sprites/sheet_'+name+'.png);background-position-y:'+y+'%"></span>'
@@ -126,7 +127,8 @@ function update(){
   }).join('')
 }
 update()
-el('monsters').innerHTML=Object.entries(guardians).map(([id,[name]])=>card(sprite('enemy_'+id),name)).join('')+card(sprite('boss'),'Colossus')+card(sprite('boss_kiln'),'Kiln')
+el('monsters').innerHTML=Object.entries(guardians).map(([id,[name]])=>card(sprite('enemy_'+id),name)).join('')+
+  Object.entries(bosses).map(([id,name])=>card(sprite(id),name)).join('')
 for(const [id,collection,prefix] of [['arms',weapons,'wpn_'],['relics',powers,'pow_'],['parts',parts,'aug_']]){
   el(id).innerHTML=Object.entries(collection).map(([id,[name]])=>card(pic(prefix+id),name)).join('')
 }
@@ -134,7 +136,7 @@ el('tiles').innerHTML=['Floor','Raised','Pillar','Stream','Vent','Hot'].map(n=>c
 
 async function swingPreview(){
   const stage=el('swing-stage'),pick=el('swing-weapon'),boost=el('swing-boost'),pause=el('swing-pause')
-  const info=await (await fetch('version.json',{cache:'no-store'})).json()
+  const info=build
   const [R,W]=await Promise.all([import('./rules.js?v='+info.rules),import('./world.js?v='+info.world)])
   const melee=Object.keys(R.weapons).filter(type=>R.weapons[type][3]>0)
   const art={}

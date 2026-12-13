@@ -174,6 +174,16 @@ try{
   await wait(c,"seats.length===4&&ui.page==='lobby'&&seats.every(s=>s.ready)")
   await tap(1,9)
   await wait(c,'g?.players.length===4')
+  await c.evaluate(()=>Object.assign(inspectGame().g.players[0],{x:1.5,y:2.5}))
+  await c.locator('.bottom .tip').filter({hasText:'Reflection'}).waitFor()
+  await tap(0,14)
+  await c.locator('.bottom .tip').filter({hasText:'Void'}).waitFor()
+  await tap(0,3)
+  await wait(c,"g.challenge==='boss_void'")
+  await c.locator('.bottom .tip').filter({hasText:'Queued'}).waitFor()
+  await tap(0,3)
+  await wait(c,"!g.challenge")
+  console.log('PASS gamepad opponent selection and cancellation at the altar')
   await c.evaluate(()=>{
     const {g}=inspectGame()
     g.players[1].stats.recent=[[g.time,10]]
@@ -204,7 +214,7 @@ try{
   gallery.on('pageerror',e=>errors.push(e.message))
   await gallery.goto(new URL('gallery.html',base).href)
   await gallery.locator('#monsters .tile').filter({hasText:'Commander'}).waitFor()
-  assert.equal(await gallery.locator('#monsters .tile').count(),14)
+  assert.equal(await gallery.locator('#monsters .tile').count(),41)
   const buttons=gallery.locator('#moves button')
   assert.equal(await buttons.count(),10)
   for(const b of await buttons.all()){

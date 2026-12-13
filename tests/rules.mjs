@@ -20,7 +20,7 @@ function arena(hero='adventurer',seed=70) {
   return g;
 }
 function removeWave(g) {
-  for(let pass=0;pass<2&&!g.cleared;pass++) {
+  for(let pass=0;pass<6&&!g.cleared;pass++) {
     for(const e of g.enemies)e.hp=0;
     step(g);
   }
@@ -86,7 +86,7 @@ function checkLayout(g) {
 const rolled=new Map(),types=new Set(),bosses=new Set(),relics=new Set(),pieces=new Map();
 for(let seed=0;seed<28;seed++){
   const g=create(heroes.slice(0,4),seed);
-  for(let j=0;j<32;j++){
+  for(let j=0;j<52;j++){
     checkLayout(g);
     const choices=g.items.filter(i=>i.kind==='power');
     assert.equal(choices.length,2);assert.notEqual(choices[0].type,choices[1].type);
@@ -97,7 +97,7 @@ for(let seed=0;seed<28;seed++){
     }
     exit(g);
     for(const e of g.enemies){
-      if(e.boss)bosses.add(e.pattern+e.type);
+      if(e.boss)bosses.add((e.pattern||'')+e.type);
       else types.add(e.type);
     }
     removeWave(g);
@@ -106,7 +106,7 @@ for(let seed=0;seed<28;seed++){
 }
 assert.equal(rolled.size,Object.keys(weapons).length);
 assert.equal(rolled.size,27);assert.equal(types.size,Object.keys(guardians).length);
-assert.equal(bosses.size,8);assert.equal(pieces.size,Object.keys(parts).length);
+assert.equal(bosses.size,16);assert.equal(pieces.size,Object.keys(parts).length);
 assert.equal(relics.size,Object.keys(powers).length*3);
 
 function close(actual,expected) {
@@ -226,4 +226,4 @@ for(const item of rolled.values()){
   const vital=g.items.find(w=>w.type==='vital');assert.ok(vital);
   grab(g,ally,vital);assert.ok(!p.ghost&&p.hp>0);
 }
-console.log('Rules passed • deterministic saves, 896 rooms, 5 heroes, 27 weapons, 24 relic rolls, 7 parts, 12 enemies and 8 boss combinations.');
+console.log('Rules passed • deterministic saves, 1456 rooms, 5 heroes, 27 weapons, 24 relic rolls, 7 parts, 31 enemies and 16 boss combinations.');

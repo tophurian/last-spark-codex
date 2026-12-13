@@ -29,11 +29,19 @@ For remote play, select **Play online**. The player with the best connection can
 
 Run through the ruins, approach either relic to preview it and take one for the whole team. Powers stack. Each player also has their own backpack. Open Equipment to select an item on the left and choose its slot on the right. Up to three parts modify your ranged attacks at the workbench. Use ramps or jump to climb. Jump across hazards or lure a Guardian into one. If a teammate falls, look for a Vital Core or finish the boss. Gather at the east gate to continue.
 
-**Save** is in Pause → Menu. It records the room, enemies, hazards, drops, inventory, cooldowns and party state in the host browser. Select Resume in the lobby to use that checkpoint. A fresh run leaves the manual checkpoint intact until you save again. Every two boss victories unlock a starting boost, up to five.
+**Save** is in Pause → Menu. It records the room, enemies, hazards, drops, inventory, cooldowns and party state in the host browser. Select Resume in the lobby to use that checkpoint. A fresh run leaves the manual checkpoint intact until you save again. Every two cleared dungeons unlock a starting boost, up to five.
 
 Picking up a weapon immediately replaces the active slot in its own category. For example, taking a new bow equips it in your active ranged slot and keeps the old bow in your backpack. Other slots stay as they were. Use Equipment to add a spare weapon to a second or third slot for quick switching.
 
 ## Guardian teams
+
+**Try an encounter** at the purple Summon altar in the top left of any cleared room, including the Entry Gate. Use D-pad left and right to browse, or up and down to skip five. On keyboard use Q and E. Tap Y, Triangle or F to queue the highlighted encounter for the next room. Tap again on that selection to cancel. The altar turns gold when armed. Skipping the altar keeps encounters random. A selected boss outside the Exit Hall counts as a fight and gives ordinary room rewards. Exit Halls always keep their full boss count.
+
+Reflection comes first on the altar. Step left once for Void or twice for Ultimate Split. A mirrored front returns incoming projectiles toward their shooter. Circle around or close in for melee. Jump over the Void Guardian’s broken gold rings to avoid a trip back to the entrance. Solid green rings are harmless. The Ultimate Split Guardian divides five times, ending in 32 Splitlings. Clear all of them to open the gate.
+
+New regular Guardians start appearing in Dungeon 2, with more through Dungeon 5. Watch for the Medic’s green orb. Intercept it before it reaches a wounded Guardian. Six elite types enter the pool from Dungeons 6 through 8. Larger Splitters can now appear from Dungeon 4 and become more likely as you descend.
+
+The eight new bosses join the pool between Dungeons 2 and 5. Every ten completed dungeons add one simultaneous boss to later Exit Halls. Dungeons 1–10 have one, 11–20 have two and 21–30 have three. They start their attacks at different times, and each has less health in a group.
 
 The dungeon number is the earliest a team can appear. Every room rolls its own lineup. Ordinary rooms stay in the pool, and a short streak of quick clears increases the odds of coordinated opposition.
 

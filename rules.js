@@ -298,6 +298,7 @@ function clean(g,o,r) {
   g.tiles.forEach((t,i)=>{if(t.hazard==='acid'&&distance(o,middle(i))<r+.4)uncover(t)});
 }
 function floorTick(g) {
+  reserveFloor(g);
   for(const t of g.tiles){
     if(t.restore&&(g.cleared||t.expires<=g.time))uncover(t);
     if(t.hazard==='vent'){
@@ -512,8 +513,11 @@ function recordDamage(g,p,net) {
   else recent.push([g.time,net]);
   stats.peakDps=max(stats.peakDps||0,recentDps(g,p));
 }
-function hit(g,e,damage,owner,source,mods={},push=0) {
+function hit(g,e,damage,owner,source,mods={},push=0,attackKind='bolt') {
   if(!active(e)||damage<=0)return;
+  if(e.boss||e.socketBoss)damage=bossImpact(g,e,damage,owner,source);
+  else if(reserve[e.type])damage=reserveImpact(g,e,damage,owner,source,attackKind);
+  if(damage<=0)return;
   if(e.type==='sniper'&&e.buddy&&owner>=0&&source!==e){
     const guard=partner(g,e),shooter=g.players[owner];
     if(guard&&!guard.stun&&distance(e,guard)<=3.5&&distance(shooter,guard)<distance(shooter,e)
@@ -641,9 +645,10 @@ function blades(g,dt) {
       const reach=s.reach*(s.span?1:.24+.76*sin(u*Math.PI));
       const start=point(p,a,.14),end=point(p,a,reach);
       s.x=start.x;s.y=start.y;s.x2=end.x;s.y2=end.y;
+      reserveSlab(g,s);
       for(const e of g.enemies){
         if(!active(e)||s.hit.includes(e.id)||lineDist(e,s)>s.r+e.r)continue;
-        hit(g,e,s.dmg,p.id,p,s.mods,s.push);
+        hit(g,e,s.dmg,p.id,p,s.mods,s.push,'blade');
         s.hit.push(e.id);
       }
     }
@@ -743,6 +748,20 @@ function animate(g,p) {
   p.anim=state;p.frame=floor(max(0,u)*4)%4;
 }
 function heroTick(g,p,u,dt) {
+  if(atAltar(g,p)){
+    const step=(u.dm||0)+5*(u.dr||0)+Number(!!u.rb)-Number(!!u.lb);
+    if(step){
+      g.choice=(choiceIndex(g)+step+challenges.length)%challenges.length;
+      sound(g,'switch');
+    }
+    if(u.take){
+      const k=challenges[choiceIndex(g)];
+      g.challenge=g.challenge===k?null:k;
+      say(g,g.challenge?'Next room · '+challengeName(k):'Next room · Random encounter');
+      sound(g,'loot');
+    }
+    u={...u,take:false,skill:false,dm:0,dr:0};
+  }
   const x=u.x||0,y=u.y||0,n=max(1,hypot(x,y));
   p.moveX=x/n;p.moveY=y/n;
   for(const key of ['cd','inv','hurt','actionT','defeat','meleeT','rangedT','dash'])limit(p,key,dt);
@@ -779,6 +798,41 @@ function heroTick(g,p,u,dt) {
 // Guardian behavior is composed from a chassis, an action sequence, an
 // optional material and a trait. Mixed Guardians inherit two distinct actions.
 // name, health, travel speed, touch damage, action
+const reserve={
+  reflection:['Reflection',6,1.25,1,''],
+  medic:['Medic',4,1.93,0,'shot'],
+  echo:['Echo',5,1.4,0,''],
+  magnet:['Magnet',6,1.23,0,''],
+  burrower:['Burrower',5,1.7,0,''],
+  bell:['Bell',5,1.25,0,''],
+  mason:['Mason',6,1.2,0,'shot'],
+  ferryman:['Ferryman',5,1.4,0,'shot'],
+  prism:['Prism',5,1.3,0,''],
+  tether:['Tether',5,1.4,1,''],
+  beetle:['Beetle',7,1.4,0,''],
+  mimic:['Mimic',4,2.25,1,''],
+  lantern:['Lantern',5,1.55,0,'shot'],
+  conductor:['Conductor',8,1.18,0,'shot'],
+  hourglass:['Hourglass',7,1.17,0,''],
+  locksmith:['Locksmith',7,1.36,0,'shot'],
+  shepherd:['Shepherd',7,1.54,0,'shot'],
+  acrobat:['Acrobat',7,1.88,0,''],
+  siphon:['Siphon',8,1.35,0,'shot']
+};
+// An unlock makes a chassis eligible. Its signature move always stays intact.
+const unlocks={
+  beetle:2,prism:2,mimic:2,reflection:2,
+  echo:3,magnet:3,ferryman:3,burrower:3,
+  medic:4,mason:4,lantern:4,tether:4,bell:5,
+  acrobat:6,hourglass:6,shepherd:7,locksmith:7,conductor:8,siphon:8
+};
+export const bosses={
+  boss:'Colossus',boss_kiln:'Kiln',boss_void:'Void',boss_splitter:'Ultimate Split',
+  boss_clockwork:'Clockwork',boss_tide:'Tide',boss_puppet:'Puppet',boss_eclipse:'Eclipse',
+  boss_forge:'Forge',boss_choir:'Choir'
+};
+const bossUnlocks={boss:1,boss_kiln:1,boss_void:2,boss_tide:2,boss_choir:3,boss_puppet:3,
+  boss_clockwork:4,boss_eclipse:4,boss_forge:5,boss_splitter:5};
 export const guardians={
   corrupted:['Corrupted',4,1.78,1,''],
   ram:['Ram',3,1.33,0,'charge'],
@@ -791,8 +845,27 @@ export const guardians={
   shield:['Shield',7,1.09,1,''],
   splitter:['Splitter',6,1.54,1,''],
   repair:['Repair',4,1.85,0,'shot'],
-  commander:['Commander',7,1.48,0,'shot']
+  commander:['Commander',7,1.48,0,'shot'],
+  ...reserve
 };
+// A voluntary, one-room encounter. The altar is always on open ground,
+// away from the loot route. Normal drops underfoot still get priority.
+const duets={
+  magnet:['magnet','boss_kiln','corrupted'],hourglass:['hourglass','boss_void']
+};
+const trials={
+  medic:['medic','ram','corrupted'],lantern:['lantern','surge'],conductor:['conductor','pulse','sniper'],
+  magnet:['magnet','corrupted'],mason:['mason','sniper'],shepherd:['shepherd','splitter'],
+  bigger:['splitter'],...Object.fromEntries(Object.entries(duets).map(([id,list])=>['duo_'+id,list]))
+};
+export const challenges=[...Object.keys(reserve),'bigger',...Object.keys(duets).map(k=>'duo_'+k),...Object.keys(bosses).slice(2).reverse()];
+export const atAltar=(g,p)=>g.cleared&&present(p)&&!p.ball&&distance(p,{x:1.5,y:2.5})<1.05&&!nearItem(g,p);
+export const choiceIndex=g=>Number.isInteger(g.choice)&&challenges[g.choice]?g.choice:0;
+export function challengeName(k){
+  if(k==='bigger')return 'Giant Splitter';
+  if(k.startsWith('duo_'))return trials[k].slice(0,2).map(challengeName).join(' + ');
+  return bosses[k]||guardians[k]?.[0]||'Random';
+}
 // Eligible pairs replace two random slots. Other rooms still roll freely.
 const formations=[
   [2,'shield','sniper','Flank the Shield to expose the Sniper'],
@@ -801,7 +874,7 @@ const formations=[
   [5,'repair','surge','Stop the green Repair Guardian from healing allies'],
   [6,'commander','spinner','Stop the Commander before it rallies the squad']
 ];
-const regular=Object.keys(guardians).filter(type=>type!=='repair'&&type!=='commander');
+const regular=Object.keys(guardians).filter(type=>type!=='repair'&&type!=='commander'&&!reserve[type]);
 function partner(g,e) {
   return e.buddy&&g.enemies.find(q=>q.id===e.buddy&&q.hp>0);
 }
@@ -818,7 +891,7 @@ const elementsList=['acid','fire','storm'];
 const attackNames={pulse:'Pulse',charge:'Ram',blink:'Phase',snipe:'Snipe',mine:'Mine',nova:'Nova',shot:'Bolt'};
 const patternNames={plus:'Siege',line:'Lance',box:'Quake',ring:'Halo'};
 function spawn(g,type,o,mode='') {
-  const boss=type==='boss'||type==='boss_kiln',kiln=type==='boss_kiln',mini=mode==='mini';
+  const boss=Object.hasOwn(bosses,type),kiln=type==='boss_kiln',mini=mode==='mini';
   const [title,hp,speed,touch,action]=guardians[type]||['',20,1.15,1,'mortar'];
   const scaled=mode!=='fixed'&&!mini;
   const trait=(boss||scaled&&random(g)<.25)?pick(g,traits):'';
@@ -830,10 +903,17 @@ function spawn(g,type,o,mode='') {
   let name=title;
   const allies=g.players.filter(p=>!p.inactive).length;
   if(boss){
-    e.pattern=pick(g,Object.keys(patternNames));
-    name=kiln?'Kiln':patternNames[e.pattern];
-    if(g.dungeon>=3)e.actions.push(pick(g,['shot','pulse']));
-    e.wait=1;
+    name=bosses[type];
+    if(kiln||type==='boss'){
+      e.pattern=pick(g,Object.keys(patternNames));
+      if(!kiln)name=patternNames[e.pattern];
+      if(g.dungeon>=3)e.actions.push(pick(g,['shot','pulse']));
+    }else{
+      e.actions=[];
+      if(type==='boss_clockwork'||type==='boss_puppet')e.touch=0;
+      if(type==='boss_splitter')e.splits=5;
+    }
+    e.wait=1+g.enemies.filter(q=>q.boss).length*.85;
   }else if(mode==='hybrid'){
     const a=pick(g,Object.keys(attackNames));
     const b=pick(g,Object.keys(attackNames).filter(k=>k!==a));
@@ -844,8 +924,23 @@ function spawn(g,type,o,mode='') {
   const baseHp=mini?2+floor(g.dungeon/2):hp+max(0,g.combat-1)+
     (boss?4*g.dungeon+8*max(0,allies-1):max(0,allies-2))+(trait==='Armored'?boss?6:2:0);
   e.hp=e.maxHp=round(baseHp*durability(g,boss,allies));
+  if(boss&&g.boss){
+    const count=Math.ceil(g.dungeon/10);
+    e.hp=e.maxHp=round(e.hp/Math.sqrt(count));
+  }
   e.speed*=1+min(.25,(g.dungeon-1)*.018);
   if(trait==='Swift')e.speed*=1.35;
+  if(unlocks[type]>=6){e.elite=true;e.name='Elite '+e.name}
+  if(type==='splitter'&&!mini&&mode!=='child'){
+    let levels=1;
+    if(mode==='giant')levels=3;
+    else if(g.dungeon>=4&&random(g)<min(.8,.17+.11*floor((g.dungeon-4)/3))){
+      levels=2;
+      if(g.dungeon>=9&&random(g)<min(.65,.18+.1*floor((g.dungeon-9)/4)))levels++;
+      if(g.dungeon>=16&&random(g)<.35)levels++;
+    }
+    setSplitSize(e,levels);
+  }
   e.z=ground(g,e);
   g.enemies.push(e);
   return e;
@@ -865,13 +960,29 @@ function encounter(g) {
   const eligible=formations.filter(([depth])=>g.dungeon>=depth);
   const chance=min(.82,.31+.055*(g.dungeon-2)+.055*pressure);
   const extra=max(0,g.players.filter(p=>!p.inactive).length-2);
-  if(g.boss) {
-    roster.push([random(g)<.3?'boss_kiln':'boss']);
+  const chosen=challenges.includes(g.challenge)?g.challenge:null;
+  delete g.challenge;
+  if(chosen){
+    const group=trials[chosen]||[chosen];
+    for(const type of group)roster.push([type,chosen==='bigger'?'giant':'fixed']);
+    if(!g.boss)g.title=challengeName(chosen)+' Trial';
+    say(g,'Altar · '+challengeName(chosen));
+  }
+  if(g.boss){
+    const pool=Object.keys(bosses).filter(k=>g.dungeon>=bossUnlocks[k]);
+    for(let i=roster.filter(([type])=>bosses[type]).length;i<Math.ceil(g.dungeon/10);i++){
+      const unused=pool.filter(type=>!roster.some(([key])=>key===type));
+      roster.push([pick(g,unused.length?unused:pool)]);
+    }
+  }
+  // A handpicked trial replaces the usual escorts for just this room.
+  if(!chosen&&g.boss) {
     if(g.dungeon>=4&&random(g)<chance*.55)addPair(eligible);
-    while(roster.length<min(4,g.dungeon))roster.push([pick(g,['ram','corrupted'])]);
-  }else if(g.dungeon===1&&g.room===2) {
+    const escorts=['ram','corrupted','ram',...Object.keys(reserve).filter(k=>unlocks[k]+1<=g.dungeon)];
+    while(roster.length<min(4,g.dungeon))roster.push([pick(g,escorts)]);
+  }else if(!chosen&&g.dungeon===1&&g.room===2) {
     roster.push(['corrupted','fixed'],['ram','fixed']);
-  }else{
+  }else if(!chosen){
     if(g.dungeon===1)roster.push(['pulse','fixed']);
     const count=min(7,2+floor((g.dungeon-1)*.72)+floor((g.room-1)/3));
     if(eligible.length&&random(g)<chance){
@@ -879,15 +990,19 @@ function encounter(g) {
       addPair(eligible,elite);
       if(elite)addPair(eligible.filter(([,lead])=>lead!==g.lastFormation));
     }
+    const available=Object.keys(reserve).filter(k=>unlocks[k]<=g.dungeon);
     for(let n=roster.length;n<count;n++){
-      const choices=regular.filter(k=>!roster.some(([a])=>k===a));
-      roster.push([pick(g,choices),g.dungeon>=2&&random(g)<.24?'hybrid':'']);
+      const unused=k=>!roster.some(([a])=>k===a);
+      const fresh=available.filter(unused);
+      if(fresh.length&&random(g)<.61)roster.push([pick(g,fresh)]);
+      else roster.push([pick(g,regular.filter(unused)),g.dungeon>=2&&random(g)<.24?'hybrid':'']);
     }
   }
-  for(let n=0;n<extra;n++)roster.push([pick(g,['corrupted','ram','invis'])]);
+  if(!chosen)for(let n=0;n<extra;n++)roster.push([pick(g,['corrupted','ram','invis'])]);
   const cells=g.tiles.flatMap((t,i)=>!t.wall&&!t.hazard&&!t.ramp&&i%W>=12&&i%W<22?[middle(i)]:[]);
   for(const [i,[type,mode]] of roster.entries()){
     let candidates=cells.filter(q=>g.enemies.every(e=>distance(e,q)>=2.25));
+    if(!candidates.length)candidates=cells.filter(q=>g.enemies.every(e=>distance(e,q)>=1));
     if(!candidates.length)candidates=cells;
     const duo=pairs.find(pair=>pair.i+1===i);
     if(duo){
@@ -899,7 +1014,11 @@ function encounter(g) {
         if(behind.length)candidates=behind;
       }
     }
-    spawn(g,type,type.startsWith('boss')?{x:17.5,y:5.5}:pick(g,candidates),mode);
+    if(bosses[type]){
+      const open=candidates.filter(q=>q.y>=3&&q.y<=9&&q.x>=13&&q.x<=21&&!tile(g,q).h);
+      if(open.length)candidates=open;
+    }
+    spawn(g,type,!i&&bosses[type]?{x:17.5,y:5.5}:pick(g,candidates),mode);
   }
   for(const {i,squad,elite} of pairs){
     const lead=g.enemies[i],wing=g.enemies[i+1];
@@ -915,7 +1034,33 @@ function encounter(g) {
     if(!g.boss&&i===0)say(g,elite?'Elite squad · '+squad[3]:squad[3],3.5);
   }
 }
+function setSplitSize(e,levels){
+  e.splits=levels;
+  if(levels<2)return;
+  e.r=.36+.07*(levels-1);
+  e.speed/=1+.22*(levels-1);
+  e.name=['','','Large','Giant','Titan'][levels]+' Splitter Guardian';
+}
+function split(g,e){
+  const remaining=(e.splits??1)-1;
+  for(const side of [-1,1]){
+    const child=spawn(g,'splitter',e,remaining?'child':'mini');
+    setSplitSize(child,remaining);
+    // Divide the health budget through the tree. Even a five-split boss
+    // can produce 32 final bodies without giving them 32 bosses' health.
+    if(remaining||e.descendant){
+      child.descendant=true;
+      child.hp=child.maxHp=max(1,round(e.maxHp*.39));
+    }
+    child.element=null;child.trait='';
+    if(remaining===1)child.name='Splitter Guardian';
+    const a=e.a+side*Math.PI/2;
+    child.a=a;child.vx=cos(a)*7;child.vy=sin(a)*7;
+    child.stun=.3;
+  }
+}
 function dead(g) {
+  clearBossSockets(g);
   const fallen=g.enemies.filter(e=>e.hp<=0);
   if(!fallen.length)return;
   g.enemies=g.enemies.filter(e=>e.hp>0);
@@ -923,12 +1068,8 @@ function dead(g) {
     g.kills++;
     interrupt(g,e);
     fx(g,'burst',e,e.boss?gold:red,e.boss?2:.9,.45);
-    if(e.type==='splitter'&&!e.mini){
-      for(const side of [-1,1]){
-        const mini=spawn(g,'splitter',e,'mini');
-        mini.vy=side*5;mini.a=e.a;
-      }
-    }
+    if(e.boss)g.bossKills=(g.bossKills??g.clears)+1;
+    if(e.type==='boss_splitter'||e.type==='splitter'&&!e.mini)split(g,e);
     if(e.element&&(e.boss||random(g)<.58))place(g,part(g,'core_'+e.element),e.x,e.y);
   }
   if(!g.enemies.length)clear(g);
@@ -976,7 +1117,7 @@ const attacks={
   blink:[30,1.65,2.8],mine:[30,.52,2.4],nova:[8,.8,2.8],mortar:[30,1.42,1.35],
   repair:[6,1.05,3.25],rally:[6,.92,4.2]
 };
-const supportable=(e,q)=>q!==e&&active(q)&&!q.boss&&q.type!=='repair'&&q.type!=='commander';
+const supportable=(e,q)=>q!==e&&active(q)&&!q.boss&&!q.socketBoss&&q.type!=='repair'&&q.type!=='commander'&&q.type!=='medic';
 function support(g,e){
   if(e.type!=='repair'&&e.type!=='commander')return false;
   const medic=e.type==='repair';
@@ -1031,7 +1172,7 @@ function cast(g,e,p,action) {
       const side=pick(g,[-1,1]);
       c.points=[-2,-1,0].map(i=>{
         const q=point(c,-Math.PI/2+(e.corner+side*i)*TURN/3,2.55);
-        return tile(g,q).wall?middle(index(q.x,q.y+1)):q;
+        return tile(g,q).wall?socketPoint(g,e,q):q;
       });
       warn('circle',c,c.radius,null,violet);
       for(let i=0;i<3;i++)warn('line',c.points[i],.035,c.points[(i+1)%3],violet);
@@ -1161,6 +1302,634 @@ function pursue(g,e,p,routes,dt) {
   const moved=movement(g,e,cos(heading)*pace,sin(heading)*pace,dt,true);
   if(moved<.001&&pace&&(e.boss||mate))e.side*=-1;
 }
+// Guardian specialties
+
+// Each specialty owns only plain data on its Guardian. A running encounter
+// can be saved, streamed or resumed in the middle of a windup.
+const squadAlly=(e,q)=>active(q)&&q!==e&&!q.socketBoss;
+function squadMark(g,e,o,r,d,color=gold,kind='circle',end=null){
+  const w={owner:e.id,x:o.x,y:o.y,kind,color,t:d,duration:d,r};
+  if(end)Object.assign(w,{x2:end.x,y2:end.y});
+  g.warnings.push(w);sound(g,'warn');
+}
+function squadWall(g,e,p){
+  const vertical=abs(e.x-p.x)>abs(e.y-p.y),mid=point(p,angle(p,e),min(2,distance(e,p)/2));
+  const row=[];
+  for(let n=-2;n<=2;n++){
+    const i=index(mid.x+(vertical?0:n),mid.y+(vertical?n:0)),t=g.tiles[i];
+    if(t&&!t.wall&&!t.ramp&&!t.hazard&&!t.h&&!t.barricade)row.push(i);
+  }
+  return row;
+}
+function reserveBreak(g,t,struck){
+  if(!struck||!t.barricade?.cracked)return;
+  const id=t.barricade.owner;
+  g.tiles.forEach((q,i)=>{
+    if(q.barricade?.owner===id){
+      q.h--;delete q.barricade;fx(g,'burst',middle(i),gold);
+    }
+  });
+}
+function reserveSlab(g,s){
+  if(!g.cracked?.length)return;
+  for(const i of g.cracked){
+    if(g.tiles[i]?.barricade?.cracked&&lineDist(middle(i),s)<=s.r+.54)reserveBreak(g,g.tiles[i],true);
+  }
+}
+function reserveFloor(g){
+  if(!g.cracked?.length)return;
+  g.cracked=g.cracked.filter(i=>g.tiles[i]?.barricade?.cracked);
+  for(const i of g.cracked){
+    const t=g.tiles[i],b=t.barricade;
+    if(b&&(b.until<=g.time||g.cleared||!g.enemies.some(q=>q.id===b.owner)))reserveBreak(g,t,true);
+  }
+}
+function squadBlocked(g,e,p){
+  const a=angle(e,p),d=distance(e,p);
+  for(let n=.18;n<d;n+=.18){
+    const t=tile(g,point(e,a,n));
+    if(t?.wall||t?.barricade)return true;
+  }
+  return false;
+}
+function reserveImpact(g,e,damage,owner,source,kind){
+  if(owner<0||source===e||e.socketBoss)return damage;
+  switch(e.type){
+    case 'bell':
+      if(e.chimes){e.chimes=0;e.wait=2.4;text(g,e,'Silenced',gold)}
+      break;
+    case 'mimic':
+      if(!e.exposed){e.exposed=true;e.disguised=false;e.stun=.7;fx(g,'ring',e,violet,1)}
+      break;
+    case 'prism':
+      if(e.fan!=null)e.fan+=sin(angle(e,source)-e.fan)<0?.48:-.48;
+      break;
+    case 'beetle':if(e.flipped)return damage*2.3;break;
+    case 'locksmith':return damage*(e.unlocked?1.4:.34);
+    case 'siphon':{
+      if(e.kind&&kind!==e.kind){
+        e.charge=0;e.vent=0;e.kind=kind;fx(g,'ring',e,mint,.82);return damage*1.45;
+      }
+      e.kind=kind;
+      if(!e.vent){
+        e.charge=(e.charge||0)+1;
+        if(e.charge===4){e.vent=.85;sound(g,'warn')}
+      }
+      return damage*(e.charge>1?.64:1);
+    }
+  }
+  return damage;
+}
+function squadEcho(g,e,p,dt){
+  // Sixteen samples span three seconds. A break in the trace (e.g. a
+  // portal jump) moves the ghost instantly instead of cutting across walls.
+  if(e.replay){
+    const i=floor(e.replay*5),a=e.prints[i],b=e.prints[i+1];
+    if(!b){e.replay=0;e.prints=[];e.sample=0;return}
+    const f=distance(a,b)>2?0:e.replay*5-i;
+    const q=e.echoAt={x:a.x+f*(b.x-a.x),y:a.y+f*(b.y-a.y)};
+    for(const h of g.players)if(!h.air&&distance(h,q)<.6)enemyHit(g,e,h,2,q);
+    e.replay+=dt;
+  }else if(!limit(e,'sample',dt)){
+    if(e.traced!==p.id){e.traced=p.id;e.prints=[]}
+    e.prints.push({x:p.x,y:p.y});e.sample=.2-1e-8;
+    if(e.prints.length===16){e.replay=.001;sound(g,'warn')}
+  }
+}
+function squadMedic(g,e,dt){
+  if(!e.orb){
+    if(limit(e,'healT',dt))return;
+    const q=nearest(e,g.enemies,8,h=>squadAlly(e,h)&&h.type!=='medic'&&h.type!=='repair'&&h.hp<h.maxHp);
+    if(!q)return;
+    e.orb={x:e.x,y:e.y,to:q.id,t:2.6};e.healT=3.5;sound(g,'warn');
+  }
+  const o=e.orb,q=g.enemies.find(h=>h.id===o.to);
+  if(!q||!active(q)||!limit(o,'t',dt)){e.orb=null;return}
+  Object.assign(o,point(o,angle(o,q),dt*4.3));
+  if(nearest(o,g.players,.44,present)||tile(g,o)?.wall||tile(g,o)?.barricade){
+    fx(g,'burst',o,mint);e.orb=null;
+  }else if(distance(o,q)<q.r+.11){
+    const n=min(scale(q.maxHp-q.hp),max(1,round(q.maxHp*(q.boss?.045:.17))));
+    q.hp=scale(q.hp+n);text(g,q,'+'+n,mint);fx(g,'ring',q,mint,.84);e.orb=null;
+  }
+}
+function squadCircuit(g,e,dt){
+  if(e.circuit){
+    const a=e.circuit.map(id=>g.enemies.find(q=>q.id===id&&active(q)));
+    if(a.some(q=>!q)||!limit(e,'cycleT',dt)){e.circuit=null;e.resetT=2;return}
+    const n=2-floor(e.cycleT/1.4),u=a[n],v=a[(n+1)%3];
+    if(u&&e.cycleT%1.4<.45){
+      const s={x:u.x,y:u.y,x2:v.x,y2:v.y};
+      for(const h of g.players)if(!h.air&&lineDist(h,s)<.36)enemyHit(g,e,h,2,u);
+    }
+  }else if(!limit(e,'resetT',dt)){
+    const others=g.enemies.filter(q=>squadAlly(e,q)&&distance(e,q)<10);
+    if(others.length>=2){e.circuit=[e.id,others[0].id,others[1].id];e.cycleT=4.2;sound(g,'warn')}
+  }
+}
+function squadTether(g,e,p,dt){
+  if(!e.cable){
+    if(e.wait||distance(e,p)>6||squadBlocked(g,e,p))return;
+    e.cable={id:p.id,length:distance(e,p),t:3.6};sound(g,'warn');
+  }
+  const c=e.cable,h=g.players[c.id];
+  if(!h||!present(h)||!limit(c,'t',dt)||squadBlocked(g,e,h)){
+    if(c.t)e.stun=.85;
+    e.wait=2.5;e.cable=null;fx(g,'burst',e,violet);return;
+  }
+  c.length=max(.46,c.length-1.85*dt);
+  if(distance(h,e)>c.length&&!h.air&&!h.dash){
+    const a=angle(h,e);
+    translate(g,h,cos(a)*dt*3.3,sin(a)*dt*3.3);
+  }
+}
+function squadFlock(g,e,dt){
+  if(!e.flock){
+    if(limit(e,'whistle',dt))return;
+    const flock=g.enemies.filter(q=>q.mini&&q.type==='splitter'&&squadAlly(e,q)&&distance(e,q)<6).slice(0,7);
+    if(!flock.length)return;
+    e.flock=flock.map(q=>q.id);e.herdT=1.65;sound(g,'warn');
+  }
+  limit(e,'herdT',dt);
+  e.flock.forEach((id,i)=>{
+    const q=g.enemies.find(q=>q.id===id&&active(q));
+    if(!q)return;
+    const a=TURN*i/e.flock.length,gather=point(e,a,1.65);
+    if(e.herdT){
+      q.vx=clamp((gather.x-q.x)*6,-6,6);q.vy=clamp((gather.y-q.y)*6,-6,6);
+    }else{q.launch=.52;q.a=a}
+  });
+  if(!e.herdT){e.flock=null;e.whistle=3}
+}
+function reserveTick(g,e,p,dt,routes){
+  if(e.socketBoss||e.stun)return false;
+  if(e.launch){
+    limit(e,'launch',dt);movement(g,e,cos(e.a)*8,sin(e.a)*8,dt);return true;
+  }
+  // These support actions can coexist with standard attacks and movement.
+  switch(e.type){
+    case 'medic':squadMedic(g,e,dt);return false;
+    case 'conductor':squadCircuit(g,e,dt);return false;
+    case 'tether':squadTether(g,e,p,dt);return false;
+    case 'shepherd':squadFlock(g,e,dt);return false;
+    case 'echo':squadEcho(g,e,p,dt);return false;
+    case 'siphon':
+      if(e.vent&&!limit(e,'vent',dt)){pulse(g,e,e,2.6,2);e.charge=0}
+      return false;
+    case 'lantern':
+      for(const q of g.enemies)if(squadAlly(e,q)&&distance(q,e)<=3.1)q.rally=max(q.rally||0,.12);
+      return false;
+    case 'locksmith':
+      if(!e.unlocked){
+        e.keyAngle=(e.keyAngle||0)+dt;
+        e.key=point(e,e.keyAngle,2.15);
+        if(!tile(g,e.key)||tile(g,e.key).wall)e.key=point(e,e.keyAngle+Math.PI,1.12);
+        if(!tile(g,e.key)||tile(g,e.key).wall)e.key=middle(location(e));
+        if(nearest(e.key,g.players,.58,present)){e.unlocked=true;e.stun=1;text(g,e,'Unlocked',gold)}
+      }
+      return false;
+    case 'ferryman':
+      if(!limit(e,'riverT',dt)){
+        if(e.stream!=null){
+          for(let i=e.stream;i<W*H;i+=W){
+            const t=g.tiles[i];if(t.hazard==='stream'){t.dx*=-1;t.dy*=-1;fx(g,'burst',middle(i),cyan)}
+          }
+          e.stream=null;e.riverT=3.25;
+        }else{
+          const streams=g.tiles.flatMap((t,i)=>t.hazard==='stream'?[i%W]:[]);
+          if(streams.length){e.stream=streams.sort((a,b)=>abs(a+.5-p.x)-abs(b+.5-p.x))[0];sound(g,'warn')}
+          e.riverT=1;
+        }
+      }
+      return false;
+    case 'mason':
+      if(!limit(e,'buildT',dt)){
+        if(e.row){
+          const row=e.row.filter(i=>!g.tiles[i].barricade&&!g.tiles[i].hazard);
+          row.forEach((i,n)=>{
+            const t=g.tiles[i];t.h++;
+            t.barricade={owner:e.id,cracked:n===0,until:g.time+3.5};
+            if(!n)(g.cracked??=[]).push(i);
+          });
+          e.row=null;e.buildT=4.3;
+        }else{
+          e.row=squadWall(g,e,p);e.buildT=.88;
+          for(const i of e.row)squadMark(g,e,middle(i),.5,e.buildT,gold,'tile');
+        }
+      }
+      return false;
+    case 'reflection':case 'mimic':case 'magnet':case 'beetle':case 'burrower':
+    case 'bell':case 'prism':case 'hourglass':case 'acrobat':break;
+    default:return false;
+  }
+  if(e.stage!=='track')return false;
+  const d=distance(e,p),a=angle(e,p);
+  const hold=()=>{movement(g,e,0,0,dt);return true};
+  switch(e.type){
+    case 'reflection':{
+      const heading=trace(g,e,p,routes),v=e.speed*(e.slow?.48:1)*(e.rally?1.3:1);
+      e.a=e.facing=e.a+clamp(delta(a-e.a),-dt*1.65,dt*1.65);
+      movement(g,e,v*cos(heading),v*sin(heading),dt,true);return true;
+    }
+    case 'mimic':
+      if(e.exposed)return false;
+      if(d>2.3&&g.roomTime<11){e.disguised=true;return hold()}
+      e.disguised=false;e.exposed=true;e.speed*=1.65;fx(g,'ring',e,violet,1.2);sound(g,'warn');return false;
+    case 'bell':
+      if(!e.statues){
+        e.statues=[0,1,2].map(i=>{
+          const q=point(e,TURN*i/3,2);return tile(g,q)&&!tile(g,q).wall?q:middle(location(e));
+        });
+      }
+      if(e.struck>=3){
+        if(!e.wait)cast(g,e,p,'shot');else return false;
+      }else if(!e.wait){
+        e.chimes=(e.chimes||0)+1;e.wait=.72;fx(g,'ring',e,gold,1.8,.55);sound(g,'warn');
+        if(e.chimes===3){
+          e.chimes=0;e.wait=2.5;e.struck=(e.struck||0)+1;
+          const q=spawn(g,'corrupted',e.statues[e.struck-1],'mini');q.name='Awakened statue';q.speed*=.8;
+        }
+      }
+      return true;
+    case 'magnet':
+      if(!e.pull&&!e.wait&&d<6.2){e.pull=2.3;squadMark(g,e,e,5.8,.85,cyan)}
+      if(!e.pull)return false;
+      if(limit(e,'pull',dt)<1.45){
+        for(const q of [...g.players,...g.enemies]){
+          if((q.hero?!present(q):!squadAlly(e,q))||q.air||q.dash||distance(e,q)>5.8)continue;
+          const dir=angle(q,e),v=min(distance(e,q),dt*3.15);
+          translate(g,q,v*cos(dir),v*sin(dir));
+        }
+        if(!e.pull){pulse(g,e,e,1.55,2);e.wait=3}
+      }
+      return hold();
+    case 'beetle':
+      if(e.flipped){limit(e,'flipped',dt);return hold()}
+      if(e.rolling){
+        const moved=movement(g,e,cos(e.a)*10,sin(e.a)*10,dt);
+        for(const q of g.players)if(distance(q,e)<.64&&!q.air)enemyHit(g,e,q,2);
+        if(moved<dt*7||!limit(e,'rolling',dt)){
+          e.rolling=0;e.flipped=1.65;e.wait=2.2;fx(g,'ring',e,gold,1.2);
+        }
+        return true;
+      }
+      if(e.windT){if(!limit(e,'windT',dt))e.rolling=1.9;return hold()}
+      if(e.wait||d>9)return false;
+      e.a=a;e.windT=.82;squadMark(g,e,e,.31,e.windT,red,'line',point(e,a,10));return hold();
+    case 'burrower':
+      if(!e.dig&&!e.wait){e.dig=1.8;e.fin={x:p.x,y:p.y};sound(g,'warn')}
+      if(!e.dig)return false;
+      if(limit(e,'dig',dt)>.67){
+        e.fin.x=p.x;e.fin.y=p.y;
+      }else if(!e.locked){e.locked=true;squadMark(g,e,e.fin,1.12,.67,red)}
+      if(!e.dig){
+        if(!tile(g,e.fin).wall){e.x=e.fin.x;e.y=e.fin.y}
+        for(const h of g.players)if(!h.air&&distance(h,e.fin)<=1.12)enemyHit(g,e,h,2);
+        fx(g,'burst',e.fin,gold,1.15);e.wait=2.65;e.locked=false;
+      }
+      return hold();
+    case 'prism':
+      if(e.fan==null){
+        if(e.wait||d>10)return false;
+        e.fan=a;e.windT=1.17;sound(g,'warn');
+      }else if(!limit(e,'windT',dt)){
+        for(const offset of [-.44,0,.44])enemyBolt(g,e,e.fan+offset,7,2);
+        e.fan=null;e.wait=1.8;
+      }
+      e.a=e.fan??a;return hold();
+    case 'hourglass':
+      if(!e.freeze&&!e.wait&&d<11){
+        e.freeze=1.7;sound(g,'warn');
+        for(let i=-2;i<=2;i++){
+          enemyBolt(g,e,a+i*.38,4,1);
+          const s=g.shots.at(-1);s.color=gold;s.t+=1.5;
+        }
+      }
+      if(!e.freeze)return false;
+      limit(e,'freeze',dt);
+      for(const s of g.shots)if(s.owner===e.id&&s.type==='bolt'){
+        if(!e.freeze&&s.frozen){
+          s.vx=cos(s.heading)*7;s.vy=sin(s.heading)*7;s.frozen=false;s.color=red;
+        }else if(e.freeze&&e.freeze<1.25&&!s.frozen){
+          s.heading=atan2(s.vy,s.vx);s.vx=0;s.vy=0;s.frozen=true;
+        }
+      }
+      if(!e.freeze)e.wait=3.4;
+      return hold();
+    case 'acrobat':
+      if(!e.vault){
+        if(e.wait||d>4.5)return false;
+        const q=point(p,a,1.25);
+        e.land=tile(g,q)&&!tile(g,q).wall?q:{x:p.x,y:p.y};e.vault=.79;
+        squadMark(g,e,e.land,1.15,e.vault,red);
+      }
+      const u=dt/max(dt,e.vault);
+      e.x+=(e.land.x-e.x)*u;e.y+=(e.land.y-e.y)*u;
+      e.air=limit(e,'vault',dt);e.a=angle(e,p);
+      e.lift=sin(Math.PI*e.vault/.79)*1.55;e.z=ground(g,e)+e.lift;
+      if(!e.vault){pulse(g,e,e,1.15,2);e.wait=2.15}
+      return true;
+  }
+}
+
+// Exit Hall encounters. The timers, targets and linked parts live in the
+// snapshot, so a save or an online guest sees the exact phase of the fight.
+const hallBosses={
+  boss_void:'Jump the broken gold rims. Green rings are harmless.',
+  boss_splitter:'Two blasts. Slip between the circles before they burst.',
+  boss_clockwork:'Jump the gold hand. Cross red at the gap. Hit the open hub.',
+  boss_tide:'Find high ground. Ride the blue water back toward the Tide.',
+  boss_puppet:'Break two legs to bring the armor down.',
+  boss_eclipse:'Track the golden footprints through the shadow.',
+  boss_forge:'Strike a blue valve to jam the press.',
+  boss_choir:'Listen for the sour note. Strike the cracked mask.'
+};
+function hallSockets(g,e){
+  return g.enemies.filter(q=>q.socketBoss===e.id&&q.hp>0);
+}
+function socketPoint(g,e,q){
+  const a={x:clamp(q.x,.47,W-.47),y:clamp(q.y,.47,H-.47)};
+  if(!tile(g,a).wall&&!dangerous(tile(g,a)))return a;
+  // A rolling terrace or a pillar can occupy a leg's intended landing.
+  // Choose a nearby clear foothold, never a point outside the room.
+  let best=a,score=Infinity;
+  for(let i=0;i<g.tiles.length;i++){
+    const t=g.tiles[i];if(t.wall||t.hazard)continue;
+    const b=middle(i),d=distance(a,b);
+    if(d<score&&distance(b,e)>1.1){best=b;score=d}
+  }
+  return best;
+}
+// These targets use the very same hit tests as a Guardian, including swept
+// blades, beams, explosions and piercing shots. They never roll loot or AI.
+function hallSocket(g,e,kind,n,q){
+  q=socketPoint(g,e,q);
+  const hp=kind==='leg'?max(1,round(.057*e.maxHp)):1;
+  const o={...baseActor(),id:++g.uid,type:'corrupted',socketBoss:e.id,socket:kind,n,
+    x:q.x,y:q.y,z:ground(g,q),anchor:q,r:kind==='double'?e.r:.4,hp,maxHp:hp,name:kind,
+    stage:'track',actions:[],speed:0,touch:0,stun:0,slow:0,poison:0,acid:0,shield:false};
+  g.enemies.push(o);return o;
+}
+function clearBossSockets(g){
+  if(!g.enemies.some(q=>q.socketBoss))return;
+  const owners=new Set(g.enemies.filter(q=>q.boss&&q.hp>0).map(q=>q.id));
+  g.enemies=g.enemies.filter(q=>!q.socketBoss||q.hp>0&&owners.has(q.socketBoss));
+}
+function hallOpen(g,e,duration,msg){
+  const s=e.hall;
+  s.open=duration;s.t=0;s.mark=null;s.flash=-1;s.beat=-1;
+  for(const q of hallSockets(g,e))q.hidden=true;
+  g.warnings=g.warnings.filter(w=>w.owner!==e.id);
+  fx(g,'ring',e,mint,1.55);text(g,e,msg,mint);sound(g,'skill');
+}
+function bossImpact(g,e,damage,owner,source){
+  if(e.socketBoss){
+    const host=g.enemies.find(q=>q.id===e.socketBoss&&q.hp>0);
+    const s=host?.hall;
+    if(!s||s.open>0||owner<0)return 0;
+    if(e.socket==='double'||e.socket==='mask'&&(!s.sung||e.n!==s.off)){
+      if(!e.hurt)fx(g,'ring',e,violet,.43,.14);
+      e.hurt=.12;return 0;
+    }
+    if(e.socket==='leg')return damage;
+    hallOpen(g,host,3,e.socket==='valve'?'PRESS JAMMED':'SILENCED');
+    if(e.socket==='mask')s.sung=false;
+    // A switch reacts to a hit, but is neither a kill nor free damage.
+    return 0;
+  }
+  if(!e.hall)return damage;
+  if(e.hall.open>0)return damage*1.65;
+  if(e.type==='boss_clockwork')return damage*.62;
+  if(e.type==='boss_puppet')return damage*.23;
+  if(e.type==='boss_choir'||e.type==='boss_forge')return damage*.53;
+  return damage;
+}
+function hallMove(g,e,q,dt,speed){
+  const d=distance(e,q),f=min(1,speed*dt/max(.001,d));
+  const x=e.x+(q.x-e.x)*f,y=e.y+(q.y-e.y)*f;
+  if(tile(g,{x,y})?.wall)return;
+  e.x=x;e.y=y;e.moving=d>.025;e.walk+=d*f;e.z=ground(g,e);
+}
+function hallMark(g,e,q,r,t,color=red){
+  g.warnings.push({kind:'circle',owner:e.id,x:q.x,y:q.y,r,duration:t,t,color});
+}
+function hallAim(g,e,p,s,t,count=1){
+  const a=angle(e,p);
+  s.bolts=Array.from({length:count},(_,i)=>a+(i-(count-1)/2)*.29);
+  s.fire=t;
+  for(const dir of s.bolts){
+    const q=point(e,dir,min(12,distance(e,p)+2));
+    g.warnings.push({kind:'line',owner:e.id,x:e.x,y:e.y,x2:q.x,y2:q.y,
+      r:.1,t,duration:t,color:dangerColor(e)});
+  }
+  sound(g,'warn');
+}
+function hallVoid(g,e,p,s,dt){
+  if(!s.holes){
+    const center={x:clamp(p.x,3.1,21),y:clamp(p.y,1.3,10.7)};
+    s.holes=[{...center,real:true}];
+    const offset=random(g)*TURN;
+    for(let n=0;n<4;n++){
+      const q=point(center,offset+n*TURN/4,2.35);
+      if(q.x>2.6&&q.x<W-.9&&q.y>.9&&q.y<H-.9&&!tile(g,q).wall)
+        s.holes.push({...q,real:n%2===1});
+    }
+    // If the target hugs a corner there must still be a real and a false rim.
+    if(!s.holes.some(q=>!q.real))s.holes.push({x:center.x>12?7:17,y:5.5,real:false});
+    sound(g,'warn');
+  }
+  if(s.t>=1&&s.t<3.1){
+    for(const h of g.players){
+      if(!present(h)||h.air||h.dash)continue;
+      if(!s.holes.some(q=>q.real&&distance(q,h)<.72))continue;
+      fx(g,'burst',h,violet,.9);
+      Object.assign(h,{x:1.5,y:5.25+h.id*.44,z:0,vx:0,vy:0,inv:max(.95,h.inv)});
+      text(g,h,'VOID',gold);fx(g,'ring',h,violet,.73);sound(g,'jump');
+    }
+  }
+  if(!s.aimed&&s.t>1.45){s.aimed=true;hallAim(g,e,p,s,.82,3)}
+  if(s.t>3.85){s.t=0;s.aimed=false;s.holes=null}
+}
+function hallSplit(g,e,p,s,dt){
+  if(!s.pair){
+    const side=p.y<6?1:-1;
+    const x=clamp(p.x,1.4,W-1.4),y=clamp(p.y,1.4,H-1.4);
+    s.pair=[{x,y},{x,y:y+side*3.83}];
+    for(const q of s.pair)hallMark(g,e,q,1.38,1.2,violet);
+    sound(g,'warn');
+  }
+  if(s.t>=1.2&&!s.burst){
+    s.burst=true;
+    for(const q of s.pair)pulse(g,e,q,1.38,2);
+  }
+  if(s.burst)hallMove(g,e,p,dt,e.speed);
+  if(s.t>3.2){s.t=0;s.pair=null;s.burst=false}
+}
+function hallClock(g,e,p,s,dt){
+  const base=s.startAngle??=angle(e,p);
+  // Two revolutions against one. The fast hand runs at floor level.
+  const u=clamp((s.t-1.05)/6.2,0,1);
+  s.low=base+2*TURN*u;s.high=base+TURN*u;
+  if(s.t<1.05)return;
+  if(u>=1){s.startAngle=base+.44;hallOpen(g,e,1.65,'OPEN HUB');return}
+  for(const h of g.players){
+    if(!present(h))continue;
+    const d=distance(e,h),a=angle(e,h);
+    const cuts=dir=>cos(a-dir)>0&&abs(d*sin(a-dir))<.29;
+    if(d>.53&&d<6.65&&cuts(s.low)&&!h.air)enemyHit(g,e,h,2);
+    if(d>.53&&d<7.7&&(d<2.2||d>4.15)&&cuts(s.high))enemyHit(g,e,h,2);
+  }
+}
+function hallTide(g,e,p,s,dt){
+  if(s.dry===undefined){s.dry=roll(g,4);s.side=e.y<6?1:-1;sound(g,'warn')}
+  const target={x:15.5,y:s.side>0?9.5:2.5};
+  hallMove(g,e,target,dt,e.speed*1.45);
+  s.back=s.t>4.3;
+  s.front=s.back?-1+(s.t-4.3)*8:25-(s.t-1.05)*8;
+  if(s.t>1.05){
+    for(const h of g.players){
+      if(!present(h)||h.air||h.z>.3||floor(h.y/3)===s.dry||abs(h.x-s.front)>1.05)continue;
+      if(!s.back)enemyHit(g,e,h,2,{x:h.x+1,y:h.y});
+      translate(g,h,(s.back?4.8:-2.7)*dt,0);h.z=ground(g,h);
+    }
+  }
+  if(s.t>7.8){s.t=0;delete s.dry}
+}
+function hallPuppet(g,e,p,s,dt){
+  if(!s.legs){
+    for(let i=0;i<4;i++)hallSocket(g,e,'leg',i,e);
+    s.legs=true;
+  }
+  const legs=hallSockets(g,e);
+  if(legs.length<=2){
+    for(const q of legs)q.hp=0;
+    s.legs=false;s.stomp=null;hallOpen(g,e,3.2,'PILOT EXPOSED');return;
+  }
+  if(!s.stomp)hallMove(g,e,{x:clamp(p.x,2,W-2),y:clamp(p.y,2,H-2)},dt,e.speed);
+  for(const q of legs){
+    const pos=socketPoint(g,e,point(e,TURN*(q.n+.5)/4+.08*sin(4*s.t+q.n*3),1.63));
+    q.x=pos.x;q.y=pos.y;q.z=ground(g,q);
+  }
+  if(s.t>.8&&!s.stomp){
+    s.stomp={x:p.x,y:p.y};
+    hallMark(g,e,s.stomp,1.68,1);sound(g,'warn');
+  }
+  if(s.t>=1.8&&s.stomp){
+    pulse(g,e,s.stomp,1.68,3);s.stomp=null;s.t=-1;
+  }
+}
+function hallEclipse(g,e,p,s,dt){
+  const fake=hallSockets(g,e)[0]||hallSocket(g,e,'double',0,{x:e.x,y:e.y<6?8.5:3.5});
+  const x=s.center??=e.x;
+  // Both silhouettes cross the same band. Only the real one leaves sparks.
+  s.shadow=x+clamp((s.t-1.45)*9,-25,25);
+  if(s.t>=1.45&&!s.swap){
+    [e.x,fake.x]=[fake.x,e.x];[e.y,fake.y]=[fake.y,e.y];
+    s.swap=true;s.tracks=[];sound(g,'switch');
+  }
+  const a=s.t*1.7;
+  for(const q of [e,fake]){
+    const sign=q===fake?-1:1;
+    const spot={x:clamp(x+sign*sin(a)*1.8,2,W-2),y:clamp(q.y,1.5,H-1.5)};
+    hallMove(g,q,spot,dt,2.3);
+    q.a=angle(q,p);
+  }
+  s.tracks??=[];
+  if(!s.tracks.length||distance(s.tracks.at(-1),e)>.24){
+    s.tracks.push({x:e.x,y:e.y});
+    if(s.tracks.length>6)s.tracks.shift();
+  }
+  if(s.t>2.22&&!s.aimed){s.aimed=true;hallAim(g,e,p,s,.92,3)}
+  if(s.t>=4.7){s.t=0;s.swap=false;s.aimed=false}
+}
+function hallForge(g,e,p,s,dt){
+  if(!s.valves){
+    const x=clamp(e.x-2,1,W-1);
+    for(let n=0;n<2;n++)hallSocket(g,e,'valve',n,{x,y:clamp(e.y+(n?1.8:-1.8),.8,H-.8)});
+    s.valves=true;
+  }
+  // A second Forge may stand near pillars. Keep its telegraph and the
+  // minion it produces on the same open tile throughout the windup.
+  const press=s.press??=socketPoint(g,e,{x:e.x-2,y:e.y});
+  for(const h of g.players){
+    if(present(h)&&!h.air&&abs(h.y-e.y)<.73&&h.x<e.x&&h.x>e.x-8)
+      translate(g,h,-1.35*dt,0);
+  }
+  if(!s.mark&&s.t>.6){
+    hallMark(g,e,press,1.22,1.08,elements.fire);s.mark=true;sound(g,'warn');
+  }
+  if(s.t>=1.68){
+    pulse(g,e,press,1.22,3);
+    if(g.enemies.filter(q=>q.forged===e.id&&active(q)).length<2){
+      const q=spawn(g,'corrupted',press,'fixed');q.forged=e.id;
+      q.hp=q.maxHp=max(1,round(q.hp*.42));q.vx=-6;
+    }
+    s.t=-1.35;s.mark=false;s.press=null;
+  }
+}
+function hallChoir(g,e,p,s,dt){
+  if(!s.masks){
+    for(let n=0;n<3;n++)hallSocket(g,e,'mask',n,{x:e.x-1.85,y:clamp(e.y+2.12*(n-1),.7,H-.7)});
+    s.masks=true;
+  }
+  if(s.beat===undefined||s.beat<0){
+    s.beat=-1;s.off=roll(g,3);s.sung=false;
+    s.rhythm=[0,1,2];
+    if(roll(g,2))s.rhythm.reverse();
+    s.lanes=s.rhythm.map((_,i)=>clamp(floor(p.y)+2*(i-1),0,11));
+  }
+  const beat=floor(s.t/.69);
+  s.flash=s.t%.69<.5?s.rhythm[beat%3]:-1;
+  if(beat!==s.beat&&beat<6){
+    s.beat=beat;const n=s.rhythm[beat%3];
+    if(n===s.off)s.sung=true;
+    if(beat<3)sound(g,n===s.off?'warn':'switch');
+    else{
+      const row=s.lanes[beat%3];
+      for(const h of g.players)if(floor(h.y)===row&&!h.air)enemyHit(g,e,h,2);
+      for(let x=.5;x<W;x+=2)fx(g,'burst',{x,y:row+.5},violet,.56,.32);
+      sound(g,'boom');
+    }
+  }
+  if(s.t>4.4){s.t=0;s.beat=-1;s.sung=false;s.flash=-1}
+}
+const hallTicks={
+  boss_void:hallVoid,boss_splitter:hallSplit,boss_clockwork:hallClock,boss_tide:hallTide,
+  boss_puppet:hallPuppet,boss_eclipse:hallEclipse,boss_forge:hallForge,boss_choir:hallChoir
+};
+function bossTick(g,e,p,dt,routes){
+  if(e.socketBoss){
+    e.vx=e.vy=0;
+    if(e.socket==='valve'||e.socket==='mask'){
+      e.x=e.anchor.x;e.y=e.anchor.y;e.z=ground(g,e);
+    }
+    return true;
+  }
+  const run=hallTicks[e.type];
+  if(!run||!e.boss)return false;
+  if(!e.hall){
+    e.hall={t:0,open:0};
+    if(g.enemies.find(q=>q.boss)===e)say(g,hallBosses[e.type],3.9);
+  }
+  const s=e.hall;
+  e.a=angle(e,p);e.moving=false;
+  if(s.open>0){
+    if(!limit(s,'open',dt))for(const q of hallSockets(g,e))q.hidden=false;
+    return true;
+  }
+  if(e.stun>0||e.wait>0)return true;
+  s.t+=dt;
+  run(g,e,p,s,dt*(e.slow?.62:1));
+  if(s.fire>0&&!limit(s,'fire',dt)){
+    for(const a of s.bolts)enemyBolt(g,e,a,7,2);
+    sound(g,'shoot');
+  }
+  e.frame=floor(e.walk*3)%4;
+  return true;
+}
+
+// End Guardian specialties
+
 function enemyTick(g,e,dt,routes) {
   if(e.hp<=0)return;
   if(e.rally){
@@ -1186,7 +1955,11 @@ function enemyTick(g,e,dt,routes) {
     for(const q of g.players)if(present(q)&&distance(q,e)<reach&&recentDps(g,q)>recentDps(g,target))target=q;
   }
   e.moving=false;
-  if(e.stage==='wind'){
+  const handled=e.boss||e.socketBoss?bossTick(g,e,target,dt,routes):
+    (reserve[e.type]||e.launch)&&reserveTick(g,e,target,dt,routes);
+  if(handled){
+    // Special movement still goes through the shared touch and terrain checks.
+  }else if(e.stage==='wind'){
     wind(g,e,dt);
   }else if(e.stage==='charge'){
     const d=movement(g,e,cos(e.a)*12,sin(e.a)*12,dt);
@@ -1197,7 +1970,7 @@ function enemyTick(g,e,dt,routes) {
     if(!limit(e,'cool',dt))e.stage='track';
   }else pursue(g,e,target,routes,dt);
   e.frame=floor(e.walk*3)%4;
-  if(e.hidden)return;
+  if(e.hidden||e.socketBoss)return;
   if(e.touch)for(const p of g.players)if(distance(e,p)<e.r+.28)enemyHit(g,e,p,e.touch);
   const t=tile(g,e);
   if(!e.hazardT&&!e.air&&dangerous(t)&&!e.trail&&e.type!=='invis'){
@@ -1238,17 +2011,31 @@ function aimShot(g,s,dt) {
 function reflect(g,s,k,dt) {
   const v='v'+k,old=s[k];s[k]+=s[v]*dt;
   const b=tile(g,s);
+  if(b?.barricade&&!s.returning){reserveBreak(g,b,s.friendly);s.t=0;return}
   if(b&&(!b.wall||s.returning))return;
   s[k]=old;
   if(s.bounce>0){s.bounce--;s[v]*=-1;s.hit=[];fx(g,'burst',s,s.color,.28,.1)}
   else if(s.type==='boom'&&!s.returning)s.t=s.backAt;
   else s.t=0;
 }
+function mirrorShot(g,e,s){
+  if(e.type!=='reflection'||!s.friendly||!g.players[s.owner])return false;
+  const incoming=atan2(-s.vy,-s.vx);
+  if(abs(delta(incoming-(e.facing??e.a)))>1.1)return false;
+  const a=angle(s,g.players[s.owner]),speed=clamp(hypot(s.vx,s.vy),6,15);
+  // Retire homing, return, burst and secondary effects on the original shot.
+  // A fresh hostile bolt cannot bounce between mirrors or credit player DPS.
+  g.shots.push({type:'bolt',owner:e.id,name:e.name,x:s.x,y:s.y,r:max(.14,s.r),color:'#ff679e',
+    vx:cos(a)*speed,vy:sin(a)*speed,dmg:s.dmg,t:4,friendly:false});
+  s.t=0;fx(g,'ring',e,'#ff98dd',.73,.23);sound(g,'switch');
+  return true;
+}
 function projectile(g,s,dt) {
   limit(s,'t',dt);
   if(s.type==='mine'){mineTick(g,s,dt);return}
   if(s.tx!==undefined||s.type==='mortar'){
     s.x+=s.vx*dt;s.y+=s.vy*dt;
+    if(s.type==='flask'&&g.enemies.some(e=>active(e)&&distance(s,e)<=s.r+e.r&&mirrorShot(g,e,s)))return;
     if(!s.t&&s.radius){s.x=s.tx;s.y=s.ty;blast(g,s)}
     return;
   }
@@ -1263,6 +2050,7 @@ function projectile(g,s,dt) {
     }else{
       for(const e of g.enemies){
         if(!active(e)||s.hit.includes(e.id)||distance(s,e)>s.r+e.r)continue;
+        if(mirrorShot(g,e,s))return;
         if(!s.radius)hit(g,e,s.dmg,s.owner,s,s.mods,s.type==='heavybow'?5:1.1);
         s.hit.push(e.id);
         if(s.type==='prism')fork(g,s,e.id);
@@ -1300,6 +2088,6 @@ export function step(g,inputs=[],dt=1/60) {
   if(g.over||!(dt>0)||!Number.isFinite(dt)||g.players.every(p=>p.inactive))return;
   // Limit a resumed tab's catch-up. Edges like "take" can only fire once.
   const elapsed=min(.15,dt),n=Math.ceil(elapsed*60);
-  const held=n>1?inputs.map(u=>({...u,jump:false,take:false,drop:false,skill:false,dm:0,dr:0})):inputs;
+  const held=n>1?inputs.map(u=>({...u,jump:false,take:false,drop:false,skill:false,lb:false,rb:false,dm:0,dr:0})):inputs;
   for(let i=0;i<n&&!g.over;i++)frame(g,i?held:inputs,elapsed/n);
 }
