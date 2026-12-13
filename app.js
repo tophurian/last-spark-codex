@@ -151,6 +151,7 @@ function start(id,again=false){
   seats.forEach(s=>s.ready=true)
   if(ui.resume&&save&&!again){
     g=structuredClone(save)
+    live.R.migrate?.(g)
     const connected=seats.length
     for(let i=0;i<Math.max(connected,g.players.length);i++){
       const p=g.players[i]||live.R.addPlayer(g,seats[i].hero)
@@ -219,7 +220,7 @@ function changePlayer(i){
 function paused(id,u,remote){
   const [act,arg]=(u.action||'').split(':')
   if(!(u.ok||u.start||u.back||u.take||u.drop||u.lb||u.rb||u.lt||u.rt||u.left||u.right||u.up||u.down||act))return
-  const dx=+!!u.right-+!!u.left,dy=+!!u.down-+!!u.up
+  const dy=+!!u.down-+!!u.up
   dirty=true;noise('switch')
   if(u.start||act==='unpause'||(u.back&&!ui.pick&&!ui.side)){ui.page='play';return}
   if(u.back){ui.side=ui.pick=0;return}
@@ -238,44 +239,12 @@ function paused(id,u,remote){
   }
   if(ui.tab!==0||remote&&owner(id)!==ui.player)return
   const p=g.players[ui.player]
-  const index=Number(arg)
-  if(!p)return
-  const kinds=live.U.groups
-  if(act==='bag'&&p.bag[index]){ui.bag=index;ui.side=0;u.ok=true}
-  if(act==='slot'&&Number.isInteger(index)&&index>=0&&index<=8){ui.slot=index;ui.side=1;u.ok=!!ui.pick}
-  const w=p.bag[ui.bag]
-  if(!ui.side){
-    ui.bag=clamp(ui.bag+dx+dy*8,p.bag.length-1)
-    if(u.ok&&w){
-      ui.side=1;ui.pick=w.uid
-      const a=p[w.kind],j=a.indexOf(w.uid)
-      ui.slot=kinds.indexOf(w.kind)*3+Math.max(0,j>=0?j:a.indexOf(null))
-    }
-  }else{
-    ui.slot=Math.floor(ui.slot/3)*3+wrap(ui.slot%3+dx,3)
-    if(!ui.pick)ui.slot=wrap(ui.slot+dy*3,9)
-    const kind=kinds[Math.floor(ui.slot/3)],k=ui.slot%3
-    if(u.ok&&ui.pick){
-      if(kind!==w.kind)return notify('Choose a matching slot')
-      live.R.equip(p,ui.pick,k);ui.pick=ui.side=0;noise('loot');return
-    }
-    if(u.ok&&!ui.pick){
-      const idx=p.bag.findIndex(o=>o.uid===p[kind][k])
-      if(idx>=0){ui.bag=idx;ui.side=0}
-    }
-  }
-  if(act==='drop'||act==='remove'||u.take||u.drop){
-    const kind=ui.side?kinds[Math.floor(ui.slot/3)]:w?.kind
-    const uid=ui.side?p[kind]?.[ui.slot%3]:w?.uid
-    const ok=uid&&(act==='remove'||u.take?live.R.unequip(p,kind,p[kind].indexOf(uid)):live.R.drop(g,p,uid))
-    if(!ok)notify('Keep at least one weapon equipped')
-    ui.bag=clamp(ui.bag,p.bag.length-1);ui.side=ui.pick=0
-  }
+  if(p)live.U.equipmentInput(g,p,ui,u,live.R,noise,notify)
 }
 
 function handle(id,u){
   const remote=guestID(id)
-  if(remote&&u.action&&!/^(?:hero:[0-4]|prev|next|start|map|pause|unpause|bag:\d{1,4}|slot:[0-8]|tab:[0-2]|drop|remove)$/.test(u.action))delete u.action
+  if(remote&&u.action&&!/^(?:hero:[0-4]|prev|next|start|map|pause|unpause|bag:\d{1,4}|slot:(?:[0-9]|1[0-5])|tab:[0-2]|drop|remove)$/.test(u.action))delete u.action
   if(ui.page==='lobby')return lobby(id,u,remote)
   let i=owner(id)
   if(ui.page==='recap'){
@@ -321,7 +290,7 @@ function paintDialog(){
 function render(){
   const {W,R,U,images}=live
   const page=ui.page
-  const env={ui,g,seats,save:guest?remoteSave:save,net,mode,R,legacy,sound}
+  const env={ui,g,seats,save:guest?remoteSave:save,net,mode,R,legacy,sound,benchGrid:true}
   const switched=page!==previousPage
   if(switched||dirty){
     previousPage=page

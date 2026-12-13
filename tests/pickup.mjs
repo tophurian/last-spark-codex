@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { create, current, drop, equip, nearItem, step } from '../rules.js';
+import { create, current, drop, equip, migrate, nearItem, step, unequip } from '../rules.js';
 
 // Transfer real starter gear using the in-game drop and take paths.
 function collect(g,p,item) {
@@ -52,16 +52,58 @@ for(const kind of ['melee','ranged']) {
   assert.deepEqual(a[kind],[recovered,null,null]);
 }
 
-// Parts still auto-fill the bench, then overflow into the bag.
+// Fire from a snapshot so each volley starts with the same cooldown and aim.
+function checkVolley(g,parts) {
+  const copy=structuredClone(g);
+  step(copy,[{ranged:true}]);
+  assert.equal(copy.shots.filter(s=>s.friendly).length,1+2*parts);
+}
+
+// Ten duplicate parts stack. An eleventh stays in the backpack until equipped.
 {
   const g=create(['guardian'],7),p=g.players[0];
   const held=current(p).uid,ids=[];
-  for(let i=0;i<4;i++){
-    const item={kind:'part',type:'rail',name:'Rail Barrel',uid:++g.uid,owner:-1,x:5,y:6};
+  assert.deepEqual(p.part,Array(10).fill(null));
+  for(const kind of ['melee','ranged']){
+    assert.equal(p[kind].length,3);
+    assert.equal(equip(p,current(p,kind).uid,3),false);
+    assert.equal(equip(p,current(p,kind).uid,9),false);
+  }
+  checkVolley(g,0);
+  for(let i=0;i<11;i++){
+    const item={kind:'part',type:'split',name:'Split Barrel',uid:++g.uid,owner:-1,x:5,y:6};
     ids.push(item.uid);g.items.push(item);
     collect(g,p,item);
+    const count=Math.min(10,ids.length);
+    assert.deepEqual(p.part,[...ids.slice(0,count),...Array(10-count).fill(null)]);
+    checkVolley(g,count);
+    if(i===2){
+      const save=JSON.parse(JSON.stringify(g));
+      save.players[0].part=ids.slice();
+      migrate(save);
+      assert.deepEqual(save.players[0].part,[...ids,...Array(7).fill(null)]);
+      checkVolley(save,3);
+    }
   }
-  assert.deepEqual(p.part,ids.slice(0,3));
+  assert.equal(equip(p,ids[10],10),false);
+  assert.ok(equip(p,ids[10],9));
+  assert.deepEqual(p.part,[...ids.slice(0,9),ids[10]]);
+  assert.ok(p.bag.some(w=>w.uid===ids[9]));
+  assert.ok(equip(p,ids[0],9));
+  assert.deepEqual(p.part,[ids[10],...ids.slice(1,9),ids[0]]);
+  assert.ok(unequip(p,'part',9));
+  assert.equal(p.part[9],null);
+  checkVolley(g,9);
+  assert.ok(equip(p,ids[9],9));
+  migrate(g);
+  assert.deepEqual(p.part,[ids[10],...ids.slice(1,10)]);
+  assert.ok(drop(g,p,ids[9]));
+  assert.equal(p.part[9],null);
+  assert.ok(!p.bag.some(w=>w.uid===ids[9]));
+  checkVolley(g,9);
+  collect(g,p,g.items.find(w=>w.uid===ids[9]));
+  assert.equal(p.part[9],ids[9]);
+  checkVolley(g,10);
   assert.equal(current(p).uid,held);
 }
-console.log('Pickup passed • active slot replacement, backpack, re-equipping, drops and workbench overflow.');
+console.log('Pickup passed • weapon slots, ten stacked parts, backpack overflow, migration, swaps and drops.');

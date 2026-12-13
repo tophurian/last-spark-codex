@@ -93,6 +93,22 @@ try {
   await guest.keyboard.press('Enter')
   await phase(host,'play')
   await guest.waitForFunction(t => inspectGame().g.time > t,pausedAt)
+  const uid=await host.evaluate(()=>{
+    const {g}=inspectGame()
+    g.players[1].bag.push({kind:'part',uid:++g.uid,name:'Split Barrel',type:'split',desc:'Two extra shots'})
+    return g.uid
+  })
+  await guest.keyboard.press('Enter')
+  await phase(guest,'pause')
+  await click(guest,'bag:2')
+  await guest.waitForFunction(id=>inspectGame().ui.pick===id,uid)
+  await click(guest,'slot:15')
+  await host.waitForFunction(id=>inspectGame().g.players[1].part[9]===id,uid)
+  await guest.waitForFunction(id=>inspectGame().g.players[1].part[9]===id,uid)
+  assert.equal(await host.evaluate(()=>inspectGame().g.players[0].part[9]),null)
+  await guest.keyboard.press('Enter')
+  await phase(host,'play')
+  console.log('PASS guest workbench slot 10 replicated to both games')
   await guest.close()
   await host.waitForFunction(() => inspectGame().net.count === 0 && inspectGame().g.players[1].inactive)
 

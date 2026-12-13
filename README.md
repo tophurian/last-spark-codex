@@ -27,7 +27,9 @@ For remote play, select **Play online**. The player with the best connection can
 | Pause tabs and players | Q and E, 1 and 2 | Bumpers, triggers |
 | Change run mode in the lobby | Click New run or Resume | LB / L1 |
 
-Run through the ruins, approach either relic to preview it and take one for the whole team. Powers stack. Each player also has their own backpack. Open Equipment to select an item on the left and choose its slot on the right. Up to three parts modify your ranged attacks at the workbench. Use ramps or jump to climb. Jump across hazards or lure a Guardian into one. If a teammate falls, look for a Vital Core or finish the boss. Gather at the east gate to continue.
+Run through the ruins, approach either relic to preview it and take one for the whole team. Powers stack. Each player also has their own backpack. Use ramps or jump to climb. Jump across hazards or lure a Guardian into one. If a teammate falls, look for a Vital Core or finish the boss. Gather at the east gate to continue.
+
+**Pause → Equipment → Workbench** holds ten ranged augments per player. Parts automatically fill open slots, and duplicates stack. Further pickups stay in the backpack. Select a part from the backpack and choose a slot to move it or replace another part. The displaced part stays in your backpack.
 
 **Save** is in Pause → Menu. It records the room, enemies, hazards, drops, inventory, cooldowns and party state in the host browser. Select Resume in the lobby to use that checkpoint. A fresh run leaves the manual checkpoint intact until you save again. Every two cleared dungeons unlock a starting boost, up to five.
 

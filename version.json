@@ -1,9 +1,9 @@
 {
-  "id": "b603907",
-  "note": "27 new Guardians · Try the Summon altar",
-  "rules": "c355e47d2bd5",
+  "id": "5503593",
+  "note": "Workbench · 10 augment slots per hero",
+  "rules": "c873eca11079",
   "world": "2eb0ee8f4187",
-  "menus": "886db6f720cb",
+  "menus": "697289bbfc9f",
   "sprites": {
     "aug_coil": "2226a8959735",
     "aug_core_acid": "c8c3fa7c38b0",

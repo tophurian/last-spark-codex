@@ -64,29 +64,100 @@ function inspectItem(g,p,w,R,compact=false){
   if(compact)return `${metric} · ${effect}`
   return `${effect}<br>${metric}<br>Base ${+w.dmg} dmg / ${+w.delay}s`
 }
-function equipment(g,p,ui,R){
-  const {bag,slot,pick,side}=ui, selected=p.bag[bag], item=p.bag.find(i=>i.uid===pick)||(!side?selected:p.bag.find(i=>i.uid===p[groups[Math.floor(slot/3)]]?.[slot%3]))
+// Flat IDs go over the network. The grid is shared by the painter and
+// controller navigation so the two rows of parts address the same ten slots.
+const rows=[
+  {kind:'melee',start:0,size:3},{kind:'ranged',start:3,size:3},
+  {kind:'part',start:6,size:5},{kind:'part',start:11,size:5}
+]
+const rowOf=slot=>rows.findIndex(r=>slot>=r.start&&slot<r.start+r.size)
+const offset=kind=>rows.find(row=>row.kind===kind).start
+function slotAt(p,slot){
+  const {kind}=rows[rowOf(slot)]
+  const pos=slot-offset(kind)
+  return {kind,pos,uid:p[kind][pos]}
+}
+export function equipmentInput(g,p,ui,u,R,noise,notify){
+  const [act,arg]=(u.action||'').split(':'),index=Number(arg)
+  const dx=+!!u.right-+!!u.left,dy=+!!u.down-+!!u.up
+  let ok=u.ok
+  if(act==='bag'&&p.bag[index]){ui.bag=index;ui.side=0;ok=true}
+  if(act==='slot'&&Number.isInteger(index)&&rowOf(index)>=0){
+    ui.slot=index;ui.side=1;ok=!!ui.pick
+  }
+  if(!ui.side){
+    ui.bag=Math.max(0,Math.min(p.bag.length-1,ui.bag+dx+dy*8))
+    const w=p.bag[ui.bag]
+    if(ok&&w){
+      ui.side=1;ui.pick=w.uid
+      const slots=p[w.kind],j=slots.indexOf(w.uid)
+      ui.slot=offset(w.kind)+Math.max(0,j>=0?j:slots.indexOf(null))
+    }
+  }else{
+    const i=rowOf(ui.slot),row=rows[i]
+    const col=(ui.slot-row.start+dx+row.size)%row.size
+    const next=ui.pick?(row.kind==='part'&&dy?rows[i===2?3:2]:row):rows[(i+dy+rows.length)%rows.length]
+    ui.slot=next.start+Math.min(col,next.size-1)
+    const {kind,pos,uid}=slotAt(p,ui.slot)
+    if(ok&&ui.pick){
+      if(kind!==p.bag[ui.bag]?.kind)return notify('Choose a matching slot')
+      if(R.equip(p,ui.pick,pos))noise('loot')
+      ui.pick=ui.side=0;return
+    }
+    if(ok&&uid){
+      const idx=p.bag.findIndex(o=>o.uid===uid)
+      if(idx>=0){ui.bag=idx;ui.side=0}
+    }
+  }
+  if(act==='drop'||act==='remove'||u.take||u.drop){
+    const selected=ui.side?slotAt(p,ui.slot):p.bag[ui.bag]
+    if(!selected?.uid)return
+    const {kind,uid}=selected
+    const removing=act==='remove'||u.take
+    if(removing&&!p[kind].includes(uid))return notify('Item is already in your backpack')
+    const done=removing?R.unequip(p,kind,p[kind].indexOf(uid)):R.drop(g,p,uid)
+    if(!done)notify('Keep at least one weapon equipped')
+    ui.bag=Math.min(ui.bag,p.bag.length-1);ui.side=ui.pick=0
+  }
+}
+function equipment(g,p,ui,R,benchGrid){
+  const {bag,slot,pick,side}=ui
+  const id=pick||(side?slotAt(p,slot).uid:p.bag[bag]?.uid)
+  const item=p.bag.find(i=>i.uid===id)
   const slotInfo=kind=>{
-    if(kind==='part')return 'Stack parts'
+    if(kind==='part')return p.part.filter(Boolean).length+' / '+p.part.length+' fitted'
     const w=R.current(p,kind)
     return (kind==='melee'?'← →':'↑ ↓')+(w?` · Est. DPS ${dps(R.weaponDps(g,p,w))}`:'')
   }
   return `<div class="equipment">
     <section><h3>Backpack <small>${p.bag.length} items</small></h3>
-    <div class="inspect">${item?`${itemIcon(item)}<div><b>${esc(item.name)}</b><p>${inspectItem(g,p,item,R)}</p></div>`:'Choose gear to inspect it.'}</div>
+    <div class="inspect">${item?`${itemIcon(item)}<div><b>${esc(item.name)}</b><p>${inspectItem(g,p,item,R)}</p>
+      ${!benchGrid&&item.kind==='part'?'<p>'+(p.part.includes(item.uid)?'Fitted · Use Unequip to free this slot.':p.part.includes(null)?'Select to fit in the first free slot.':'Workbench full · Unequip a part first.')+'</p>':''}</div>`:'Choose gear to inspect it.'}</div>
     <div class="inventory">${Array.from({length:Math.max(24,Math.ceil(p.bag.length/8)*8)},(_,i)=>{
       const w=p.bag[i]
       return !w?'<i></i>':btn('bag:'+i,itemIcon(w)+(p[w.kind]?.includes(w.uid)?'<span>◆</span>':''),'slot'+cls(pick===w.uid||(!side&&bag===i)),esc(w.name))
     }).join('')}</div></section>
-    <section class="slots">${groups.map((kind,j)=>`<h3>${['Melee','Ranged','Workbench'][j]} <small>${slotInfo(kind)}</small></h3><div>${p[kind].map((uid,k)=>{
+    <section class="slots">${groups.map((kind,j)=>`<h3>${['Melee','Ranged','Workbench'][j]} <small>${slotInfo(kind)}</small></h3><div style="grid-template-columns:repeat(${kind==='part'?5:3},3.16rem);gap:.43rem;margin:.38rem 0 .58rem">${p[kind].map((uid,k)=>{
       const w=p.bag.find(o=>o.uid===uid), active=kind!=='part'&&w&&k===(kind==='melee'?p.mi:p.ri)
-      return btn('slot:'+(j*3+k),w?itemIcon(w)+(active?'<span>◆</span>':''):'+', 'slot'+cls(side&&slot===j*3+k)+(pick&&kind!==item?.kind?' dim':''), w?esc(w.name):'Empty slot')
+      const index=offset(kind)+k
+      if(!benchGrid&&kind==='part'){
+        if(!w)return '<i class="slot">+</i>'
+        return btn('bag:'+p.bag.indexOf(w),itemIcon(w),'slot'+cls(item===w),esc(w.name))
+      }
+      return btn('slot:'+index,w?itemIcon(w)+(active?'<span>◆</span>':''):'+', 'slot'+cls(side&&slot===index)+(pick&&kind!==item?.kind?' dim':''), (kind==='part'?'Workbench '+(k+1)+' · ':'')+(w?esc(w.name):'Empty slot'))
     }).join('')}</div>`).join('')}</section>
   </div>`
 }
-export function paused({g,ui,mode,sound,R}){
+export function paused({g,ui,mode,sound,R,net,benchGrid}){
   const pad=mode==='pad', p=g.players[num(ui.player,g.players.length)], panel=num(ui.tab,3)
-  const page=panel===0?equipment(g,p,ui,R):panel===1?stats(g):`<div class="menulist">${menuRows.map((s,i)=>btn('menu:'+i,s+(i===5?(sound?' · On':' · Off'):'')+icon('right'),cls(ui.row===i)+(i===6?' warning':''))).join('')}</div>`
+  // Already-running hosts have a three-column input loop. Treat their
+  // backpack selection as quick-fit and keep removal on the existing action.
+  if(!benchGrid&&panel===0&&net?.mode!=='guest'&&ui.pick&&p?.bag[ui.bag]?.kind==='part'){
+    const free=p.part.indexOf(null)
+    if(free>=0&&!p.part.includes(ui.pick))R.equip(p,ui.pick,free)
+    ui.side=ui.pick=0
+  }
+  const page=panel===0?equipment(g,p,ui,R,benchGrid):panel===1?stats(g):`<div class="menulist">${menuRows.map((s,i)=>btn('menu:'+i,s+(i===5?(sound?' · On':' · Off'):'')+icon('right'),cls(ui.row===i)+(i===6?' warning':''))).join('')}</div>`
   return `<div class="shade"><div class="panel paused"><header>
      <div class="tabs">${tabs.map((s,j)=>btn('tab:'+j,s,cls(j===panel))).join('')}</div>${btn('unpause',icon('close'),'square','Resume play')}</header>
      <div class="bar"><span>Paused · ${esc(g.title)}</span>${panel===0?g.players.map((q,j)=>btn('player:'+j,pill(j)+heroFor(q.hero)[1],cls(p===q))).join(''):''}</div>

@@ -157,7 +157,7 @@ function normalize(p) {
 }
 export function equip(p,uid,slot) {
   const w=find(p,uid);
-  if(!w||!Number.isInteger(slot)||slot<0||slot>2)return false;
+  if(!w||!Number.isInteger(slot)||slot<0||slot>=p[w.kind].length)return false;
   const slots=p[w.kind],before=slots.indexOf(uid);
   if(before>=0)slots[before]=slots[slot];
   slots[slot]=uid;
@@ -313,13 +313,21 @@ function dangerous(t) {
 const baseActor=()=>({
   a:0,walk:0,moving:false,z:0,air:0,lift:0,vx:0,vy:0,rift:0,frame:0,hurt:0,burn:0
 });
-const blankSlots=()=>[null,null,null];
+export const workbenchSize=10;
+const blankSlots=(size=3)=>Array(size).fill(null);
+// Grow old checkpoints and live parties in place, including offline seats.
+// A deliberately unequipped part stays in the backpack.
+export function migrate(g){
+  for(const p of g.players){
+    while(p.part.length<workbenchSize)p.part.push(null);
+  }
+}
 export function addPlayer(g,hero) {
   if(!Object.hasOwn(kits,hero)||g.players.length>=4)return null;
   const id=g.players.length, hp=g.players[0]?.maxHp||5;
   const p={...baseActor(),id,hero,x:1.5,y:5.5,hp,maxHp:hp,cd:0,cdMax:bonus(hero),
     ghost:false,inactive:false,inv:1.4,ball:0,dash:0,defeat:0,anim:'idle',action:'',actionT:0,
-    melee:blankSlots(),ranged:blankSlots(),part:blankSlots(),mi:0,ri:0,bag:[],last:'melee',
+    melee:blankSlots(),ranged:blankSlots(),part:blankSlots(workbenchSize),mi:0,ri:0,bag:[],last:'melee',
     meleeT:0,rangedT:0,stats:{dealt:0,taken:0,kills:0},killedBy:''};
   stash(p,weapon(g,kits[hero][0]));
   stash(p,weapon(g,kits[hero][1]));
@@ -2084,6 +2092,8 @@ function frame(g,inputs,dt) {
   advance(g,dt);
 }
 export function step(g,inputs=[],dt=1/60) {
+  // An already-open shell can also restore a pre-update save from its lobby.
+  if(g.players[0]?.part.length<workbenchSize)migrate(g);
   g.sounds=[];
   if(g.over||!(dt>0)||!Number.isFinite(dt)||g.players.every(p=>p.inactive))return;
   // Limit a resumed tab's catch-up. Edges like "take" can only fire once.

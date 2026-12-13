@@ -194,7 +194,29 @@ try{
   await wait(c,'g.players[0].x>2&&g.players[1].rangedT>0&&g.players[2].inactive')
   await tap(4,0)
   await wait(c,"!g.players[2].inactive&&seats[2].device==='pad4'")
+  await c.evaluate(()=>{
+    // Release the movement and attack from the simultaneous-input test.
+    // A held stick otherwise keeps moving the cursor while the pointer clicks.
+    pads[0].axes[0]=0;pads[1].buttons[7].pressed=false
+    const {g}=inspectGame(),p=g.players[1]
+    p.bag.push({kind:'part',type:'split',name:'Split Barrel',desc:'Two extra shots',uid:++g.uid})
+  })
+  await raf(c)
   await tap(1,9);await c.waitForSelector('.equipment')
+  assert.equal(await c.locator('.slots button').count(),16)
+  await tap(1,15);await tap(1,15);await tap(1,0)
+  await wait(c,'ui.pick&&ui.slot===6')
+  await tap(1,13);await tap(1,14)
+  await wait(c,'ui.slot===15')
+  await tap(1,0)
+  await wait(c,'g.players[1].part[9]===g.players[1].bag[2].uid')
+  await at(c,'slot:15').click()
+  await at(c,'remove').click()
+  await wait(c,'!g.players[1].part[9]')
+  await at(c,'bag:2').click()
+  await at(c,'slot:15').click()
+  await wait(c,'g.players[1].part[9]===g.players[1].bag[2].uid')
+  console.log('PASS tenth workbench slot via D-pad and pointer')
   await tap(1,5);await c.waitForSelector('.scores')
   assert.equal(await c.locator('.scores').getByText('Peak DPS',{exact:false}).count(),4)
   assert.equal(await c.locator('.scores').getByText('Run DPS',{exact:false}).count(),4)
