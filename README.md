@@ -29,6 +29,8 @@ The host runs the simulation and keeps the save. Keep the host game on screen. T
 | Pause tabs and players | Q and E, 1 and 2 | Bumpers, triggers |
 | Change run mode in the lobby | Click New run or Resume | LB / L1 |
 
+To enter or exit full screen while paused, tap the four corners beside **×** on any tab or select **Menu → Full screen**. This changes only your own display.
+
 Run through the ruins, approach either relic to preview it and take one for the whole team. Powers stack. Each player also has their own backpack. Use ramps or jump to climb. Jump across hazards or lure a Guardian into one. If a teammate falls, look for a Vital Core or finish the boss. Gather at the east gate to continue.
 
 **Pause → Equipment → Workbench** holds ten ranged augments per player. Parts automatically fill open slots, and duplicates stack. Further pickups stay in the backpack. Select a part from the backpack and choose a slot to move it or replace another part. The displaced part stays in your backpack.

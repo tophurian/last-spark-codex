@@ -1,4 +1,4 @@
-import {useSprites} from './art.js?v=thumbs1';
+import {useSprites} from './art.js?v=screen1';
 // The ruins. Coordinates are in tiles everywhere except at the paint boundary.
 // Cache only static masonry: hazards, actors and all telegraphs are drawn live.
 const TAU = Math.PI * 2, W = 48, H = 42, X = 64, Y = 143, Z = 11;

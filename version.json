@@ -1,9 +1,9 @@
 {
-  "id": "9bec17c",
-  "note": "Online party and reconnect fixes",
+  "id": "f195b41",
+  "note": "Full screen from any pause tab",
   "rules": "42dac19edbc9",
-  "world": "2fae42a1ae96",
-  "menus": "324ec0dfbd49",
+  "world": "9c3ce42cf326",
+  "menus": "5877b3506ce6",
   "sprites": {
     "aug_coil": "2226a8959735",
     "aug_core_acid": "c8c3fa7c38b0",

@@ -1,5 +1,5 @@
-import {icon,heroes,heroFor,colors,key,button as btn,itemIcon,pic,portrait,title,esc,timeText} from './art.js?v=thumbs1'
-export {useSprites} from './art.js?v=thumbs1'
+import {icon,heroes,heroFor,colors,key,button as btn,fullscreenButton,itemIcon,pic,portrait,title,esc,timeText} from './art.js?v=screen1'
+export {useSprites} from './art.js?v=screen1'
 const pill=(n,lock=false)=>`<b class="pill" style="--p:${colors[n]}">P${n+1}${lock?icon('check'):''}</b>`
 const cls=b=>b?' selected':''
 export const tabs=['Equipment','Stats','Menu']
@@ -150,7 +150,7 @@ function equipment(g,p,ui,R,benchGrid){
     }).join('')}</div>`).join('')}</section>
   </div>`
 }
-export function paused({g,ui,mode,sound,R,net,benchGrid}){
+export function paused({g,ui,mode,sound,R,net,benchGrid,full}){
   const pad=mode==='pad', p=g.players[num(ui.player,g.players.length)], panel=num(ui.tab,3)
   // Already-running hosts have a three-column input loop. Treat their
   // backpack selection as quick-fit and keep removal on the existing action.
@@ -159,9 +159,13 @@ export function paused({g,ui,mode,sound,R,net,benchGrid}){
     if(free>=0&&!p.part.includes(ui.pick))R.equip(p,ui.pick,free)
     ui.side=ui.pick=0
   }
-  const page=panel===0?equipment(g,p,ui,R,benchGrid):panel===1?stats(g):`<div class="menulist">${menuRows.map((s,i)=>btn('menu:'+i,s+(i===5?(sound?' · On':' · Off'):'')+icon('right'),cls(ui.row===i)+(i===6?' warning':''))).join('')}</div>`
+  const page=panel===0?equipment(g,p,ui,R,benchGrid):panel===1?stats(g):`<div class="menulist">${menuRows.map((s,i)=>{
+    const label=i===4&&full?'Exit full screen':i===5?s+(sound?' · On':' · Off'):s
+    return btn('menu:'+i,label+icon('right'),cls(ui.row===i)+(i===6?' warning':''))
+  }).join('')}</div>`
   return `<div class="shade"><div class="panel paused"><header>
-     <div class="tabs">${tabs.map((s,j)=>btn('tab:'+j,s,cls(j===panel))).join('')}</div>${btn('unpause',icon('close'),'square','Resume play')}</header>
+     <div class="tabs">${tabs.map((s,j)=>btn('tab:'+j,s,cls(j===panel))).join('')}</div>
+     <div class="gamebtns">${fullscreenButton(full)}${btn('unpause',icon('close'),'square','Resume play')}</div></header>
      <div class="bar"><span>Paused · ${esc(g.title)}</span>${panel===0?g.players.map((q,j)=>btn('player:'+j,pill(j)+heroFor(q.hero)[1],cls(p===q))).join(''):''}</div>
      ${page}
      <div class="foot">${panel===0?`${key(pad?'A / ×':'J')} ${ui.pick?'Place':'Select'} ${key(pad?'B / ○':'Esc')} Back ${btn('remove','Unequip')}${btn('drop','Drop')}`:`${key(pad?'LB / RB':'Q / E')} Tabs`}${btn('unpause','Resume '+key(pad?'Menu':'Enter'),'resume')}</div>

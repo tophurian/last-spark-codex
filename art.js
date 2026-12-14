@@ -3,6 +3,7 @@ const paths = {
   sound:'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12',
   mute:'M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6',
   full:'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5',
+  exitFull:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
   help:'M9 9q0-3 3-3t3 3q0 2-3 3v2m0 3v.25 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   close:'M6 6l12 12M18 6 6 18', right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',
   globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2c-6 4-6 16 0 20 6-4 6-16 0-20',
@@ -62,3 +63,4 @@ export const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 export const timeText=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 export const key=k=>`<kbd>${k}</kbd>`
 export const button=(action,text,cls='',tip='')=>`<button type="button" data-action="${action}" class="${cls}" ${tip?'aria-label="'+tip+'" title="'+tip+'"':''}>${text}</button>`
+export const fullscreenButton=active=>button('fullscreen',icon(active?'exitFull':'full'),'square',active?'Exit full screen':'Full screen')

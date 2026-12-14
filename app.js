@@ -1,7 +1,7 @@
 import {controls} from './input.js'
 import {network,latency} from './network.js'
 import {boot,get,set,unlock,blip} from './engine.js'
-import {icon,heroes,heroFor,button as btn,esc} from './art.js'
+import {icon,heroes,heroFor,button as btn,fullscreenButton,esc} from './art.js?v=screen1'
 
 const $=s=>document.getElementById(s), field=$('field'),ctx=field.getContext('2d')
 const view=$('interface'),status=$('hud'),box=$('dialog')
@@ -117,11 +117,16 @@ function modal(type){
   }
   if(!type){box.innerHTML='';guard=performance.now()+110}
 }
-function fullscreen(){
-  if(document.fullscreenElement)return document.exitFullscreen()
+async function fullscreen(){
+  if(document.fullscreenElement){
+    try{await document.exitFullscreen()}catch{notify('Couldn’t exit full screen')}
+    return
+  }
   if(!document.documentElement.requestFullscreen)return modal('install')
-  document.documentElement.requestFullscreen().then(()=>screen.orientation?.lock?.('landscape')?.catch(()=>{})).catch(()=>modal('install'))
+  try{await document.documentElement.requestFullscreen()}catch{return modal('install')}
+  try{await screen.orientation?.lock?.('landscape')}catch{}
 }
+document.addEventListener('fullscreenchange',()=>{dirty=true})
 const localId=()=>guest?net.id:(seats.some(s=>s.device==='keys')?'keys':seats.find(s=>!guestID(s.device))?.device||'keys')
 function toggle(){
   sound=!sound;set('sound',sound);noise('click');dirty=true
@@ -130,7 +135,8 @@ function choose(action,id){
   const [key,arg]=action.split(':')
   if(key==='close'){modal('');return}
   if(key==='controls'||key==='online'){roomError='';return modal(key)}
-  if(key==='fullscreen')return fullscreen()
+  // Request fullscreen directly from the local click, even for a guest.
+  if(key==='fullscreen'||action==='menu:4')return fullscreen()
   if(key==='sound')return toggle()
   if(key==='host'){
     // Reserve the local player's seat even when they opened Play online first.
@@ -334,14 +340,15 @@ function paintDialog(){
 function render(){
   const {W,R,U,images}=live
   const page=ui.page
-  const env={ui,g,seats,save:guest?remoteSave:save,net,mode,R,legacy,sound,benchGrid:true}
+  const full=!!document.fullscreenElement
+  const env={ui,g,seats,save:guest?remoteSave:save,net,mode,R,legacy,sound,full,benchGrid:true}
   const switched=page!==previousPage
   if(switched||dirty){
     previousPage=page
     document.body.dataset.page=page
     document.body.dataset.mode=mode
     view.innerHTML=page==='lobby'?U.lobby(env):page==='pause'?U.paused(env):page==='recap'?U.recap(env):''
-    $('utility').innerHTML=page==='lobby'?`<span class="edition"><img src="spark.svg" alt="">Codex Edition <small>${esc(live.info.id)}</small></span><div>${btn('controls',icon('help'),'square','How to play')}${btn('sound',icon(sound?'sound':'mute'),'square',sound?'Mute sound':'Enable sound')}${btn('fullscreen',icon('full'),'square','Full screen')}</div>`:''
+    $('utility').innerHTML=page==='lobby'?`<span class="edition"><img src="spark.svg" alt="">Codex Edition <small>${esc(live.info.id)}</small></span><div>${btn('controls',icon('help'),'square','How to play')}${btn('sound',icon(sound?'sound':'mute'),'square',sound?'Mute sound':'Enable sound')}${fullscreenButton(full)}</div>`:''
     $('mobile').innerHTML=mode==='touch'&&page==='play'?U.touchBar():''
     if(page==='pause'){
       const grid=view.querySelector('.inventory'), selected=grid?.querySelector('.selected')
