@@ -33,7 +33,12 @@ export async function latency() {
 
 function peerOptions() {
   const param = new URLSearchParams(location.search).get('peer');
-  if (!param) return {};
+  // The bundled PeerJS default still points at two retired TURN servers.
+  // Use the public signalling service with working direct-connection discovery.
+  if (!param) return {config: {iceServers: [
+    {urls: 'stun:stun.l.google.com:19302'},
+    {urls: 'stun:stun1.l.google.com:19302'}
+  ]}};
   const match = /^([a-z0-9.-]+|\[[a-f\d:]+\]):(\d{1,5})$/i.exec(param);
   if (!match || +match[2] < 1 || +match[2] > 65535) throw new Error('Bad peer server');
   return { host: match[1], port: +match[2], secure: location.protocol === 'https:', path: '/' };
@@ -190,7 +195,7 @@ export function network({onState, onInput, onLeave, onStatus}) {
         onLeave(key);
         ping = [...peers.values()].find(p => p.ping !== null)?.ping ?? null;
         onStatus('A player disconnected');
-      } else closeAll(opened ? 'Disconnected from host' : 'Could not join this room');
+      } else closeAll(opened ? 'Disconnected from host' : 'Could not connect directly. Try the same Wi-Fi as the host.');
     };
     channel.on('error', client.drop);
     channel.on('close', client.drop);
@@ -231,7 +236,7 @@ export function network({onState, onInput, onLeave, onStatus}) {
     const current = peer;
     onStatus(hosting ? 'Opening room…' : 'Joining room…');
     deadline = setTimeout(() => {
-      if (peer === current) closeAll(hosting ? 'Room server timed out' : 'Room did not respond');
+      if (peer === current) closeAll(hosting ? 'Room server timed out' : 'Room did not respond. Keep the host game open and try the same Wi-Fi.');
     }, 16000);
     heartbeat = setInterval(() => {
       for (const c of peers.values()) {

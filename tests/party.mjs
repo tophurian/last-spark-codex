@@ -2,7 +2,7 @@
 // Only signalling is simulated. The PeerJS clients, WebRTC, inputs, screen
 // transitions and game simulation are the same ones used on the Pages site.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { chromium, devices } from 'playwright-core'
 import { WebSocketServer } from 'ws'
 import { serve } from '../tools/serve.mjs'
 
@@ -34,8 +34,8 @@ relay.on('connection', (socket, req) => {
 })
 
 const browser = await chromium.launch({headless:true})
-async function openGame(link = url) {
-  const page = await browser.newPage({viewport:{width:1200,height:675}})
+async function openGame(link = url, mobile = false) {
+  const page = await browser.newPage(mobile ? devices['Pixel 7'] : {viewport:{width:1200,height:675}})
   page.setDefaultTimeout(10000)
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', route =>
@@ -58,13 +58,12 @@ const phase = (page, name) => page.waitForFunction(pageName => inspectGame().ui.
 
 try {
   const host = await openGame()
-  await click(host,'hero:0')
+  // Hosts frequently share a code before choosing their own hero.
   await click(host,'online')
   await click(host,'host')
   await host.waitForFunction(() => inspectGame().net.connected)
   const code = await host.locator('.roomcode').innerText()
   assert.match(code,/^\d{5}$/)
-  await host.getByRole('button',{name:'Back to party'}).click()
 
   const guest = await openGame()
   await click(guest,'online')
@@ -73,6 +72,14 @@ try {
   await guest.waitForFunction(() => inspectGame().net.connected && inspectGame().seats.length === 1)
   await click(guest,'hero:1')
   await host.waitForFunction(() => inspectGame().seats.length === 2)
+  await guest.waitForFunction(() => inspectGame().seats[1]?.ready)
+  await click(guest,'next')
+  await guest.waitForFunction(() => !inspectGame().seats[1]?.ready)
+  await click(guest,'start')
+  await host.waitForFunction(() => inspectGame().seats[1]?.hero==='portal' && inspectGame().seats[1]?.ready)
+  await click(guest,'hero:1')
+  await host.waitForFunction(() => inspectGame().seats[1]?.hero==='guardian')
+  await host.getByRole('button',{name:'Back to party'}).click()
   assert.deepEqual(await host.evaluate(() => inspectGame().seats.map(s => s.hero)), ['adventurer','guardian'])
   await click(host,'start')
   await Promise.all([phase(guest,'play'),phase(host,'play')])
@@ -114,14 +121,44 @@ try {
 
   // A new copy using the share link can take the vacant slot without
   // restarting the run or resetting the first player's position.
-  const rejoined = await openGame(url + '&join=' + code)
+  const rejoined = await openGame(url + '&join=' + code,true)
   await phase(rejoined,'play')
-  // Let the online dialog's input guard expire before pressing Join.
-  const joinedAt = await rejoined.evaluate(() => inspectGame().g.time)
-  await rejoined.waitForFunction(t => inspectGame().g.time > t + .2, joinedAt)
-  await rejoined.keyboard.press('j')
   await host.waitForFunction(() => !inspectGame().g.players[1].inactive)
   assert.deepEqual(await host.evaluate(() => inspectGame().g.players.map(p => p.hero)), ['adventurer','guardian'])
+  await rejoined.waitForFunction(()=>inspectGame().seats[1]?.device===inspectGame().net.id)
+  await rejoined.locator('[data-touch="jump"]').tap()
+  await host.waitForFunction(()=>inspectGame().g.players[1].air>0)
+  await rejoined.locator('[data-action="pause"]').tap()
+  await phase(rejoined,'pause')
+  await rejoined.locator('[data-action="tab:2"]').tap()
+  await rejoined.locator('[data-action="menu:3"]').tap()
+  await rejoined.locator('[data-action="auto"]').waitFor()
+  assert.equal(await host.locator('#dialog').innerText(),'')
+  await click(rejoined,'close')
+  await rejoined.locator('.resume').tap()
+  await phase(host,'play')
+  await phase(rejoined,'play')
+  // Hold the host tick so both remote packets arrive in the same frame.
+  await host.evaluate(()=>{
+    const raf=window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame=fn=>setTimeout(()=>raf(fn),160)
+  })
+  await host.waitForTimeout(350)
+  for(const button of ['melee','ranged']){
+    await rejoined.evaluate(button=>{
+      const {net}=inspectGame()
+      net.sendInput({[button]:true})
+      net.sendInput({})
+    },button)
+    await host.waitForFunction(button=>inspectGame().g.players[1][button+'T']>0,button)
+    await host.waitForFunction(button=>inspectGame().g.players[1][button+'T']===0,button)
+  }
+  console.log('PASS open room selections, guest ready, mobile rejoin, touch menu and short attacks on a slow host')
+  // A network interruption should leave the original code ready for retry.
+  await host.evaluate(()=>inspectGame().net.leave())
+  await rejoined.locator('#code').waitFor()
+  assert.equal(await rejoined.locator('#code').inputValue(),code)
+  await phase(rejoined,'lobby')
   assert.deepEqual(errors, [])
   console.log('PASS two full games, code and link join, movement, guest laser, pause, resume, disconnect, rejoin')
 } finally {

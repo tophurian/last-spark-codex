@@ -1,9 +1,9 @@
 {
-  "id": "0832492",
-  "note": "Mobile startup recovery",
+  "id": "3d8587e",
+  "note": "Online party and mobile controls",
   "rules": "42dac19edbc9",
   "world": "2fae42a1ae96",
-  "menus": "556c00a6bada",
+  "menus": "324ec0dfbd49",
   "sprites": {
     "aug_coil": "2226a8959735",
     "aug_core_acid": "c8c3fa7c38b0",

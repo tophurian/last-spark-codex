@@ -14,6 +14,7 @@ let mode=matchMedia('(pointer:coarse)').matches?'touch':'keys', device='keys'
 let popup='',cursor=0,padId='',code=query.get('join')||'',ping=null,guest=false,remoteSave=null
 let toastTimer,ready=false,dirty=true,dialogDirty=false,guard=0,latestFrame=0
 let live,previousPage='',lastBar=''
+let waitingForHost=false,nextJoin=0,roomError=''
 const held=new Map(), edges=new Map(), actions=new Map()
 const guestID=k=>k.startsWith('ls-codex1-g-')
 const owner=k=>seats.findIndex(s=>s.device===k)
@@ -29,7 +30,7 @@ function notify(t){
 }
 function noise(name){if(sound)blip(name)}
 function offline(){
-  guest=false;remoteSave=null
+  guest=false;remoteSave=null;waitingForHost=false;nextJoin=0
   g=null;seats=[];ui=initial()
   held.clear();edges.clear();actions.clear()
   dirty=true
@@ -57,22 +58,49 @@ const input=controls({
 })
 const net=network({
   onStatus(t){
-    if(guest&&net.mode==='offline')offline()
+    if(net.mode==='offline'){
+      if(guest){
+        offline()
+        // Keep the last code available for a one-tap return after a drop.
+        if(popup!=='online')modal('online')
+      }
+      roomError=popup==='online'?t:''
+    }else roomError=''
     notify(t);dirty=dialogDirty=true
-    if(net.connected&&net.mode==='guest'&&popup==='online')modal('')
   },
   onLeave:disconnect,
   onInput(id,u){
     const {x,y,ax,ay,melee,ranged,both,autoJump,...taps}=u
+    // A phone can send press and release between two host frames.
+    const last=held.get(id)
+    for(const key of ['melee','ranged','both']){
+      if(u[key]&&!last?.[key])taps[key]=true
+    }
     held.set(id,{x,y,ax,ay,melee,ranged,both,autoJump,received:performance.now()})
     edges.set(id,{...edges.get(id),...taps})
   },
   onState(s){
     if(!guest||net.mode!=='guest'||!s.ui)return
+    if(waitingForHost){
+      waitingForHost=false
+      if(popup==='online')modal('')
+    }
     const next=s.g
     if(next?.sounds?.length&&g?.time!==next.time)next.sounds.forEach(noise)
     if(JSON.stringify([seats,ui,remoteSave])!==JSON.stringify([s.seats,s.ui,s.save]))dirty=true
     seats=s.seats;ui=s.ui;g=next;remoteSave=s.save
+    // Joining by code or link is also the request to play. Use the existing
+    // controller join message so this works with older hosts and touch users.
+    if(g&&!g.over&&owner(net.id)<0&&performance.now()>=nextJoin){
+      if(seats.length<4||g.players.some(p=>p.inactive)){
+        net.sendInput({any:true})
+        nextJoin=performance.now()+750
+      }else{
+        net.leave()
+        roomError='Party full · All four heroes are playing'
+        notify(roomError)
+      }
+    }
   }
 })
 function modal(type){
@@ -94,14 +122,18 @@ function toggle(){
 function choose(action,id){
   const [key,arg]=action.split(':')
   if(key==='close'){modal('');return}
-  if(key==='controls'||key==='online')return modal(key)
+  if(key==='controls'||key==='online'){roomError='';return modal(key)}
   if(key==='fullscreen')return fullscreen()
   if(key==='sound')return toggle()
-  if(key==='host'){net.host();dialogDirty=true;return}
+  if(key==='host'){
+    // Reserve the local player's seat even when they opened Play online first.
+    if(!seats.length)lobby(id,{ok:true},false)
+    net.host();dialogDirty=true;return
+  }
   if(key==='connect'){
     if(!/^\d{5}$/.test(code))return notify('Enter a five-digit room code')
     if(net.mode==='host')net.leave()
-    guest=true;net.join(code);dialogDirty=true;return
+    guest=true;waitingForHost=true;nextJoin=0;net.join(code);dialogDirty=true;return
   }
   if(key==='leave'){net.leave();modal('');return}
   if(key==='copy'){
@@ -119,7 +151,8 @@ function choose(action,id){
   if(key==='bind'){input.remap(padId,+arg);dialogDirty=true;return}
   if(key==='reset'){input.reset(padId);dialogDirty=true;return}
   if(key==='end'){modal('');home();return}
-  if(guest&&action==='start'&&owner(net.id)>=0)return notify('Waiting for the host to start')
+  if(guest&&key==='menu'&&ui.page==='pause')return guestMenu(+arg)
+  if(guest&&action==='start'&&seats[owner(net.id)]?.ready)return notify('Waiting for the host to start')
   if(guest)net.sendInput({action})
   else actions.set(id,action)
 }
@@ -213,6 +246,10 @@ function openMenu(row,remote){
   }
   ;[saveRun,()=>modal('controls'),()=>modal('remap'),()=>modal('touch'),fullscreen,toggle,()=>modal('end')][row]?.()
 }
+function guestMenu(row){
+  if(!(row>=1&&row<=5))return notify('Only the host can save or end a run')
+  openMenu(row,false)
+}
 function changePlayer(i){
   ui.player=wrap(i,g.players.length)
   ui.pick=ui.bag=ui.slot=ui.side=0
@@ -284,7 +321,7 @@ function paintDialog(){
   dialogDirty=false
   if(!popup)return
   const focused=document.activeElement?.id==='code'
-  box.innerHTML=live.U.popup(popup,{net,ping,controls:input,padId,cursor,mode,code})
+  box.innerHTML=live.U.popup(popup,{net,ping,controls:input,padId,cursor,mode,code,waitingForHost,roomError})
   if(focused&&$('code'))$('code').focus()
 }
 function render(){
@@ -337,11 +374,21 @@ function inputs(now){
   if(popup){
     if(guest&&net.connected)net.sendInput({})
     popupInput(local[device]||local.keys)
+    // Keep accepting guest picks while the host is displaying the code.
+    if(net.mode==='host'&&ui.page==='lobby'){
+      for(const [id,taps] of edges)handle(id,taps)
+      edges.clear()
+    }
     return null
   }
   if(input.remapping||now<guard)return null
   if(guest){
-    if(net.connected)net.sendInput(local[device]||local.keys)
+    const u=local[device]||local.keys
+    if(ui.page==='pause'&&ui.tab===2&&u.ok){
+      guestMenu(ui.row)
+      return null
+    }
+    if(net.connected&&!waitingForHost)net.sendInput(u)
     return null
   }
   for(const [id,value] of held){

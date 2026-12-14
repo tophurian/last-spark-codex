@@ -13,7 +13,8 @@ export function lobby({seats,ui,save,net,mode,R,legacy}){
   const focus=num(ui.focus,4), slot=seats[focus], id=heroFor(slot?.hero||(ui.resume&&(save?.players?.[0]?.hero||save?.hero)))[0], touch=mode==='touch',pad=mode==='pad'
   const [_,name,special,desc,one,two,ability,color]=heroFor(id)
   const choosing=seats.some(s=>!s.ready)
-  const titleText=net.mode==='guest'?'Ready up':ui.resume?'Resume run':'Start run'
+  const mine=seats.findIndex(s=>s.device===net.id)
+  const titleText=net.mode==='guest'?(seats[mine]?.ready?'Ready · P'+(mine+1):'Ready up'):ui.resume?'Resume run':'Start run'
   const online=net.mode!=='offline'
   const roster=heroes.map(([h,n,,,,,,tint],i)=>{
     const owners=seats.map((s,j)=>s.hero===h?pill(j,s.ready):'').join('')
@@ -29,7 +30,7 @@ export function lobby({seats,ui,save,net,mode,R,legacy}){
         <div class="gear">${[one,two].map(w=>pic('wpn_'+w,R.weapons[w][0])).join('')}</div></div>
       ${save&&net.mode!=='guest'?`<div class="run-mode">${btn('new','New run',cls(!ui.resume))}${btn('resume','Resume · Dungeon '+Number(save.dungeon),cls(ui.resume))}</div>`:''}
       <div class="actions">${btn('start',icon('play')+titleText+(!touch?key(pad?'Menu':'Enter'):''),'cta primary')}${btn('online',icon(online?'people':'globe')+(online?'Room '+esc(net.code):'Play online'),'cta secondary')}</div>
-      <div class="join">${icon('pad')} ${seats.length?seats.length+' / 4 joined':'1–4 players'}<i></i>${net.mode==='guest'?'The host starts the run':seats.length===4?'Party full':touch?'Tap a hero to join':'Press a controller button to join'}${legacy?'<i></i>+'+Number(legacy)+' legacy':''}</div>
+      <div class="join">${icon('pad')} ${seats.length?seats.length+' / 4 joined':'1–4 players'}<i></i>${net.mode==='guest'?(mine<0?'Choose a hero to join':seats[mine].ready?'The host starts the run':'Ready up to play'):seats.length===4?'Party full':touch?'Tap a hero to join':'Press a controller button to join'}${legacy?'<i></i>+'+Number(legacy)+' legacy':''}</div>
       <footer>${touch?'Tap to choose':pad?key('← →')+' Choose '+key('A / ×')+' Ready '+key('B / ○')+' Back':key('← →')+' Choose '+key('J')+' Ready '+key('Esc')+' Back'} <span><a href="gallery.html">Art gallery</a> · By Topher &amp; Thoren</span></footer>
     </div>`
 }
@@ -205,9 +206,9 @@ export function popup(kind,env) {
     content=`<p class="ping">Host estimate <b>${ping==null?'…':ping+' ms'}</b> · Lower is better</p>`
     if(net.mode==='offline'){
       content+=`<div class="netrow">${row('host','Host a room',0)} <span>or</span><input id="code" aria-label="Room code" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345" value="${esc(code)}">${row('connect','Join',1)}</div>
-        <p>Host on one device and share its five-digit code. Each guest controls one hero. Up to four heroes can play together.</p>`
+        <p>${env.roomError?esc(env.roomError):'Host on one device and share its five-digit code. Each guest controls one hero. Up to four heroes can play together.'}</p>`
     }else {
-      content+=`<div class="roomcode">${esc(room||'·····')}</div><p>${net.connected?net.mode==='guest'?'Connected to host':'Guests connected · '+net.count:'Connecting…'}</p>
+      content+=`<div class="roomcode">${esc(room||'·····')}</div><p>${net.connected?net.mode==='guest'?(env.waitingForHost?'Waiting for the host to open the game…':'Connected to host'):'Guests connected · '+net.count:'Connecting…'}</p>
         <div class="netrow">${row('copy','Copy invite link',0)}${row('close','Back to party',1)}${row('leave','Leave room',2)}</div>`
     }
     content+='<p class="fine">Estimate measures the trip to the game site. In a room, guests see the actual host ping. Keep the host window active.</p>'

@@ -10,7 +10,9 @@ A one-to-four-player dungeon crawler designed by Topher and Thoren. This edition
 
 Choose a hero, then start the run. Each local controller can pick a hero with the left stick and confirm with A or Cross. Duplicate heroes are welcome. Use Menu or Options to start. Additional controllers can join during a run. On a phone, landscape orientation gives the most room for the two virtual sticks.
 
-For remote play, select **Play online**. The player with the best connection can host, copy an invite or share the five-digit code. The host runs the simulation and keeps the save. Guests send button inputs and receive snapshots. The initial estimate measures the trip to the static site. A guest's in-game ping measures the connection to the host. The host should keep the page active. Some networks block direct WebRTC connections.
+For remote play, select **Play online**. The host can share a five-digit code or an invite link. Guests can choose a hero while the code is on screen. The host selects **Back to party** and starts the run. Joining mid-run automatically fills an open spot, including a disconnected hero. If a guest loses the connection, they can tap **Join** again with the previous code.
+
+The host runs the simulation and keeps the save. Keep the host game on screen. The initial estimate measures the trip to the static site. A guest's in-game ping measures the connection to the host. If a network blocks direct WebRTC connections, try putting both devices on the same Wi-Fi.
 
 | Action | Keyboard and mouse | Xbox / PS5 |
 | --- | --- | --- |

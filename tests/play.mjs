@@ -16,7 +16,17 @@ async function session(phone=false) {
     Object.defineProperty(navigator,'getGamepads',{value:()=>window.pads})
   })
   await page.goto(base)
-  await page.waitForSelector('.lobby')
+  try{
+    await page.waitForSelector('.lobby')
+  }catch(error){
+    console.error('Startup failed',errors,await page.evaluate(()=>({
+      message:document.querySelector('#notice')?.textContent,
+      state:document.readyState,visibility:document.visibilityState,
+      game:window.inspectGame?.().ui.page,
+      bundle:performance.getEntriesByType('resource').find(e=>e.name.includes('play.js'))?.decodedBodySize
+    })))
+    throw error
+  }
   return page
 }
 const at=(p,id)=>p.locator('[data-action="'+id+'"]')
