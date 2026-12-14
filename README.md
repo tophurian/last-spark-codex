@@ -68,12 +68,12 @@ Try the same hero, group size and controls in each edition. In this edition, [a 
 
 ## Develop
 
-Use Node 22 or newer. Run `node tools/serve.mjs` and visit [the local page](http://127.0.0.1:48838/last-spark-codex/). There is no production build step. GitHub Pages serves the root of main.
+Use Node 22 or newer. Run `npm ci`, then `node tools/serve.mjs` and visit [the local page](http://127.0.0.1:48838/last-spark-codex/). GitHub Pages serves the root of main.
 
 - `rules.js` holds the simulation, equipment and procedural rooms. Positions are in tiles and time is in seconds.
 - `world.js` renders lights, terrain, actors, effects and the relief map. `menus.js` draws the interface.
 - `app.js`, `engine.js`, `input.js` and `network.js` coordinate play, controller mapping, snapshots and WebRTC.
-- For content changes, run `node tools/stamp.mjs "Description of the update"` before committing. The game checks the manifest every ten seconds. Updated rules, menus, world and sprite sheets are exercised offscreen and swapped between frames. Changes to the page shell, input or networking still require a reload.
+- After edits, run `node tools/stamp.mjs "Description of the update"` before testing and committing. Include `play.js`, `version.json` and `index.html` in the commit. The startup bundle includes the game code and sprites so an empty individual file on Pages cannot block play. The game checks the manifest every ten seconds. Updated rules, menus, world and sprite sheets are exercised offscreen and swapped between frames. Changes to the page shell, input or networking still require a reload.
 - Use `npm ci`, `npx playwright-core install chromium` and `npm test` for simulation, browser and network tests. The multiplayer tests use a loopback signaling server and real peer connections. To use a compatible server manually, append `?peer=hostname:port` to the game URL.
 
 PeerJS is distributed under its [MIT license](peerjs.LICENSE.txt). Font licenses are in [fonts](fonts/).

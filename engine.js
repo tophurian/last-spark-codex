@@ -47,7 +47,10 @@ async function files(){
   return res.json()
 }
 async function build(info,old){
-  const [R,W,U]=await Promise.all(['rules','world','menus'].map(k=>import('./'+k+'.js?v='+info[k])))
+  const [R,W,U]=await Promise.all(['rules','world','menus'].map(k=>{
+    const url='./'+k+'.js?v='+info[k]
+    return import(url)
+  }))
   const images={...old?.images}
   await Promise.all(Object.entries(info.sprites).map(async ([name,hash])=>{
     if(old?.info.sprites[name]!==hash)images[name]=await loadSprite(name,hash)
@@ -57,8 +60,8 @@ async function build(info,old){
 }
 // Import into a candidate first. Exercise the current save and render offscreen.
 // A bad download, module or drawing rule should never replace a working run.
-export async function boot(getRun,notice){
-  const live={...await build(await files())}
+export async function boot(getRun,notice,initial){
+  const live=initial||await build(await files())
   live.U.useSprites?.(live.images)
   let previous,failed,polling=false,pending
   const poll=async()=>{
@@ -83,12 +86,14 @@ export async function boot(getRun,notice){
     if(!pending)return false
     previous={R:live.R,W:live.W,U:live.U,images:live.images,info:live.info}
     Object.assign(live,pending);pending=null
+    live.U.useSprites?.(live.images)
     notice('Updated · '+live.info.note)
     return true
   }
   live.rollback=()=>{
     if(!previous)return false
     failed=live.info.id;Object.assign(live,previous);previous=null
+    live.U.useSprites?.(live.images)
     notice('Update reverted · Your run is safe')
     return true
   }

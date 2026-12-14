@@ -13,7 +13,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 <link rel="preload" href="terrace.png" as="image">
-<script defer src="peerjs.min.js"></script>
 </head>
 <body>
 <main id="game">
@@ -27,5 +26,35 @@
 <div id="notice" role="status" aria-live="polite">Lighting the torches…</div>
 <div id="dialog"></div>
 </main>
-<script type="module" src="app.js?v=bench10"></script>
+<script type="module">
+const notice=document.getElementById('notice')
+const build='./play.js?v=0832492'
+function retry(message){
+  const button=document.createElement('button')
+  button.textContent='Try again'
+  button.id='retry'
+  button.onclick=()=>{
+    const url=new URL(location.href)
+    url.searchParams.set('retry',Date.now())
+    location.replace(url)
+  }
+  notice.replaceChildren(message+' ',button)
+}
+// Handle a stalled download or an empty 200 response even before the game
+// module runs. A new URL also bypasses an empty cached module on retry.
+const timer=setTimeout(()=>retry('Still loading.'),15000)
+const retryId=new URL(location.href).searchParams.get('retry')
+async function launch(){
+  const url=retryId?build+'&retry='+encodeURIComponent(retryId):build
+  let start
+  try{({start}=await import(url))}catch(e){console.warn('Retrying game download',e)}
+  if(typeof start!=='function')({start}=await import(build+'&retry='+Date.now()))
+  if(typeof start!=='function')throw Error('Incomplete game download')
+  await start()
+}
+launch().catch(e=>{
+  console.error(e)
+  retry('Couldn’t load the game.')
+}).finally(()=>clearTimeout(timer))
+</script>
 </body></html>

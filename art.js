@@ -42,7 +42,10 @@ export const heroes=[
   ['cactus','Cactus','Spines','Knock back enemies on all eight adjacent tiles.','pike','blowgun','spines','#bef07b'],
   ['armadillo','Armadillo','Roll','Curl up and roll safely. You can’t attack in a ball.','maul','disc','roll','#ffad64']
 ]
-export const portrait=(hero,action='idle')=>`<span class="sprite" style="background-image:url('sprites/sheet_${hero}_${action}.png')"></span>`
+export const portrait=(hero,action='idle')=>{
+  const key='sheet_'+hero+'_'+action
+  return `<span class="sprite" style="background-image:url('${sprites?.[key]?.src||'sprites/'+key+'.png'}')"></span>`
+}
 export const colors=['#66f4c0','#ffae60','#9baeff','#ff8da6']
 export const heroFor=id=>heroes.find(h=>h[0]===id)||heroes[0]
 // Use exactly the URL decoded for the canvas. A second, unversioned

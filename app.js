@@ -426,18 +426,11 @@ window.addEventListener('pointerdown',()=>{if(sound)unlock()})
 window.addEventListener('blur',()=>{if(!guest&&net.mode==='offline'&&ui.page==='play')pause(0)})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!guest&&ui.page==='play')pause(0)})
 $('fireflies').innerHTML=Array.from({length:38},(_,i)=>`<i style="left:${(i*47)%99}%;bottom:${(i*23)%72}%;animation-delay:-${i*.41}s;animation-duration:${5+i%6}s"></i>`).join('')
-async function begin(){
-  try{
-    live=await boot(()=>g,notify)
-    $('notice').textContent=''
-    ready=true
-    if(/^\d{5}$/.test(code)){modal('online');choose('connect','keys')}
-    requestAnimationFrame(frame)
-    if(location.hostname==='127.0.0.1'&&query.has('test'))window.inspectGame=()=>({g,seats,ui,net,live,input})
-  }catch(e){
-    console.error(e)
-    $('notice').innerHTML='Couldn’t load the game. <button id="retry">Try again</button>'
-    $('retry').onclick=()=>location.reload()
-  }
+export async function begin(initial){
+  live=await boot(()=>g,notify,initial)
+  $('notice').textContent=''
+  ready=true
+  if(/^\d{5}$/.test(code)){modal('online');choose('connect','keys')}
+  requestAnimationFrame(frame)
+  if(location.hostname==='127.0.0.1'&&query.has('test'))window.inspectGame=()=>({g,seats,ui,net,live,input})
 }
-begin()

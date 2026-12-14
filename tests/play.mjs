@@ -1,5 +1,5 @@
 // Integration tests use a loopback-only debug handle. No player data is read.
-import { chromium } from 'playwright-core'
+import { chromium, devices } from 'playwright-core'
 import { serve } from '../tools/serve.mjs'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -256,6 +256,37 @@ try{
   await at(mobile,'pause').tap();await mobile.waitForSelector('.equipment')
   console.log('PASS landscape touch selection, ability and pause')
   await mobile.close()
+  // Recreate the empty HTTP 200 responses seen on Pages. Cold startup must
+  // work without the individual scripts, version manifest or sprite files.
+  const pixel=await browser.newPage(devices['Pixel 7'])
+  pixel.setDefaultTimeout(8000)
+  const downloads=[]
+  await pixel.route('**/*',r=>{
+    const url=new URL(r.request().url())
+    if(url.pathname.endsWith('/play.js')){
+      downloads.push(url.search)
+      // Both attempts fail. After the user taps retry, the first download
+      // still fails and the automatic retry succeeds.
+      if(downloads.length<=3)return r.fulfill({status:200,contentType:'text/javascript',body:''})
+    }else if(/\.js$|\/sprites\/|version\.json$|style\.css$/.test(url.pathname)){
+      return r.fulfill({status:200,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:''})
+    }
+    return r.continue()
+  })
+  await pixel.goto(base)
+  await pixel.locator('#retry').waitFor()
+  await pixel.evaluate(()=>localStorage.setItem('last-spark-codex:sound','false'))
+  await pixel.locator('#retry').tap()
+  await pixel.waitForSelector('.lobby')
+  assert.equal(new Set(downloads).size,4)
+  assert.equal(await pixel.evaluate(()=>localStorage.getItem('last-spark-codex:sound')),'false')
+  assert.equal(await pixel.evaluate(()=>Object.values(inspectGame().live.images).every(img=>img.naturalWidth>0)),true)
+  await at(pixel,'hero:1').tap()
+  await at(pixel,'start').tap()
+  await pixel.waitForSelector('[data-touch="skill"]')
+  assert.match(await pixel.locator('.room').innerText(),/Entry Gate/i)
+  await pixel.close()
+  console.log('PASS portrait Pixel startup, empty HTTP 200 recovery, saved settings and touch play')
   const gallery=await browser.newPage()
   gallery.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
   gallery.on('pageerror',e=>errors.push(e.message))
