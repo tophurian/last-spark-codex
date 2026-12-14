@@ -6,6 +6,20 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const now = () => performance.now();
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
+// A refreshed tab gets a new Peer ID. Keep a separate, room-specific return
+// ticket in this tab and never include it in public seat lists or invites.
+function returnTicket(room) {
+  const key = PREFIX + 'return-' + room;
+  try {
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+  } catch {}
+  const value = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  try { sessionStorage.setItem(key, value); } catch {}
+  return value;
+}
+
 // Pages only serves the static game. This is a host-selection hint, not a
 // measurement of the route between players. The latter uses the data channel.
 export async function latency() {
@@ -127,16 +141,18 @@ function smooth(from, to, t) {
   return {...to, g};
 }
 
-export function network({onState, onInput, onLeave, onStatus}) {
+export function network({onState, onInput, onLeave, onStatus, onReturn}) {
   let peer, mode = 'offline', code = '', id = '', deadline, heartbeat, reconnect;
   let opened = false, tx = 0, rx = 0, ping = null, latest, drawHandle;
   let encoding = false, nextFrame = 0, nextInput = 0, lastInput, lastInputAt;
   const peers = new Map();
+  const returns = new Map();
   const closeAll = (message) => {
     const old = peer;
     peer = null;
     const guests = mode === 'host' ? [...peers.keys()] : [];
     peers.clear();
+    returns.clear();
     clearTimeout(deadline);
     clearTimeout(reconnect);
     clearInterval(heartbeat);
@@ -187,14 +203,14 @@ export function network({onState, onInput, onLeave, onStatus}) {
     const client = {channel, zip: channel.metadata?.zip === true, seen: now(), ping: null};
     peers.set(key, client);
     const active = () => current === peer && peers.get(key) === client;
-    client.drop = () => {
+    client.drop = (replaced = false) => {
       if (!active()) return;
       peers.delete(key);
       channel.close();
       if (isHost) {
         onLeave(key);
         ping = [...peers.values()].find(p => p.ping !== null)?.ping ?? null;
-        onStatus('A player disconnected');
+        if (replaced !== true) onStatus('A player disconnected');
       } else closeAll(opened ? 'Disconnected from host' : 'Could not connect directly. Try the same Wi-Fi as the host.');
     };
     channel.on('error', client.drop);
@@ -204,6 +220,18 @@ export function network({onState, onInput, onLeave, onStatus}) {
       if (!isHost) {
         clearTimeout(deadline);
         opened = true;
+      } else {
+        const ticket = channel.metadata?.ticket;
+        if (typeof ticket === 'string' && /^[a-f0-9]{32}$/.test(ticket)) {
+          const oldId = returns.get(ticket);
+          if (oldId) {
+            onReturn?.(oldId, key);
+            peers.get(oldId)?.drop(true);
+            returns.delete(ticket);
+          }
+          returns.set(ticket, key);
+          if (returns.size > 4) returns.delete(returns.keys().next().value);
+        }
       }
       client.seen = now();
       deliver(client, ['ping', now()]);
@@ -213,6 +241,7 @@ export function network({onState, onInput, onLeave, onStatus}) {
       if (!active() || !Array.isArray(packet)) return;
       client.seen = now();
       const [kind, value] = packet;
+      if (kind === 'leave') return client.drop();
       if (kind === 'ping' && Number.isFinite(value)) deliver(client, ['pong', value]);
       if (kind === 'pong' && Number.isFinite(value) && value <= now()) {
         client.ping = Math.max(1, Math.round(now() - value));
@@ -240,7 +269,9 @@ export function network({onState, onInput, onLeave, onStatus}) {
     }, 16000);
     heartbeat = setInterval(() => {
       for (const c of peers.values()) {
-        if (now() - c.seen > 24000) c.drop();
+        // A tab can vanish without a close event. Keep the longer limit for
+        // negotiation, but release a connected ghost after four missed pings.
+        if (now() - c.seen > (c.channel.open ? 7200 : 24000)) c.drop();
         else deliver(c, ['ping', now()]);
       }
     }, 1800);
@@ -254,7 +285,7 @@ export function network({onState, onInput, onLeave, onStatus}) {
       } else {
         const channel = current.connect(hostId, {
           reliable: true, serialization: 'binary',
-          metadata: {game: PREFIX, zip: typeof DecompressionStream === 'function'}
+          metadata: {game: PREFIX, zip: typeof DecompressionStream === 'function', ticket: returnTicket(room)}
         });
         if (channel) attach(channel, current);
         else closeAll('Could not reach the host');
@@ -331,6 +362,11 @@ export function network({onState, onInput, onLeave, onStatus}) {
     for (const client of peers.values()) deliver(client, ['input', input]);
   }
 
+  function leave() {
+    for (const client of peers.values()) deliver(client, ['leave']);
+    closeAll('Left room');
+  }
+
   return {
     host: () => begin(true),
     join: value => {
@@ -338,7 +374,7 @@ export function network({onState, onInput, onLeave, onStatus}) {
       if (!/^\d{5}$/.test(room)) return onStatus('Enter a five-digit room code');
       begin(false, room);
     },
-    leave: () => closeAll('Left room'),
+    leave,
     sendState, sendInput,
     get mode() { return mode; },
     get id() { return id; },

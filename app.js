@@ -69,6 +69,13 @@ const net=network({
     notify(t);dirty=dialogDirty=true
   },
   onLeave:disconnect,
+  onReturn(oldId,id){
+    const i=owner(oldId)
+    if(i<0)return
+    seats[i].device=id
+    if(g)g.players[i].inactive=false
+    dirty=true
+  },
   onInput(id,u){
     const {x,y,ax,ay,melee,ranged,both,autoJump,...taps}=u
     // A phone can send press and release between two host frames.
@@ -470,6 +477,7 @@ window.addEventListener('keydown',e=>{
   if(sound)unlock()
 })
 window.addEventListener('pointerdown',()=>{if(sound)unlock()})
+window.addEventListener('pagehide',()=>{if(guest)net.leave()})
 window.addEventListener('blur',()=>{if(!guest&&net.mode==='offline'&&ui.page==='play')pause(0)})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!guest&&ui.page==='play')pause(0)})
 $('fireflies').innerHTML=Array.from({length:38},(_,i)=>`<i style="left:${(i*47)%99}%;bottom:${(i*23)%72}%;animation-delay:-${i*.41}s;animation-duration:${5+i%6}s"></i>`).join('')

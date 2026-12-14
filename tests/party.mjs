@@ -138,6 +138,20 @@ try {
   await rejoined.locator('.resume').tap()
   await phase(host,'play')
   await phase(rejoined,'play')
+  // Reload the invite before the old connection has necessarily timed out.
+  // The same tab should still be P2, with its existing equipment.
+  const oldId=await rejoined.evaluate(()=>inspectGame().net.id)
+  await rejoined.reload()
+  await rejoined.waitForFunction(id=>{
+    const game=window.inspectGame?.()
+    return game?.g && game.net.id!==id && game.seats[1]?.device===game.net.id
+  },oldId)
+  await host.waitForFunction(id=>inspectGame().seats[1]?.device!==id,oldId)
+  assert.deepEqual(await host.evaluate(()=>{
+    const {net,g}=inspectGame()
+    return [net.count,g.players.length,g.players[1].inactive,g.players[1].part[9]]
+  }),[1,2,false,uid])
+  console.log('PASS immediate return with the same hero and equipment')
   // Hold the host tick so both remote packets arrive in the same frame.
   await host.evaluate(()=>{
     const raf=window.requestAnimationFrame.bind(window)
